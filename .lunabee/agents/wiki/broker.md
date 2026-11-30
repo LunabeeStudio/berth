@@ -59,6 +59,7 @@ Other adb clients (Android Studio, Gradle ddmlib) kill the shared adb server →
 - Unstable = `AdbInstability.isUnstable`: 0 ≤ age < 60 s. Snapshot carries `adbRestartedAt` only while unstable (optional, decodeIfPresent). Clients re-check with own live `now` (`adbNotice(now:)`), so text ages + expires between 5 s snapshots.
 - Notice: `adb unstable: server restarted <n> s ago; devices reconnect on their own, keep your lease`. Shown by `berth status`/`top` ([[cli]]), claim stderr, berth-bar panel line + menu bar `exclamationmark.triangle`.
 - Not changed: vanished-slot reap (3 missed ticks) during instability.
+- Restart button (BERTH-25): berth-bar "Restart adb" (human only; `berth guard` still denies `adb kill-server` for agents) runs `kill-server` then `start-server` itself ([[architecture]]). The broker sees the new pid and shows the notice above.
 
 ## Failure handling
 - **Restore with unknown listing (BERTH-18)**: `restore()` retries `listing()` 3× (`listingRetryDelay`, 500 ms, bind stays under client 5 s spawn wait; tests `.zero`). Known → adopt listed slots. Still nil → adopt saved slots whose pid is still an emulator (`DeviceBackend.isEmulatorProcess`: name `qemu-system*`/`emulator*`, started before slot `stateSince` for free/leased/resetting, before restore start otherwise — rejects recycled pids; default `false`) or no pid (reap vanish detection drops wrong ones), never take nil as empty, never persist `[]` for it. Every dropped saved slot logs `<serial>: not adopted (<reason>)`.

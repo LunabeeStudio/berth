@@ -53,7 +53,7 @@ struct SdkWifiAdb: WifiAdb {
     }
 
     private func expectSuccess(_ result: ShellResult) throws {
-        guard result.succeeded, !AdbOutput.reportsError(stdout: result.stdout, stderr: result.stderr) else { throw failure(result) }
+        if let line = AdbOutput.failureLine(result) { throw WifiAdbError.failed(line: line) }
     }
 
     private func failure(_ result: ShellResult) -> WifiAdbError {

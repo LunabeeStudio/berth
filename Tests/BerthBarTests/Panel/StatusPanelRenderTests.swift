@@ -98,6 +98,7 @@ struct StatusPanelRenderTests {
         wifiActions: WifiDeviceActions = .init(),
         clipboardActions: ClipboardActions = .init(clipboard: FakeDeviceClipboard(.success(nil)), pasteboard: FakeMacPasteboard()),
         pairWindow: PairWindowController = .init(),
+        adbRestart: AdbRestartAction = .init(server: FakeAdbServer()),
         avdList: AVDList = .init(load: { [] }),
         autoUpdate: AutoUpdateSetting? = nil
     ) throws -> NSBitmapImageRep {
@@ -108,7 +109,7 @@ struct StatusPanelRenderTests {
             environment: [:]
         )
         let setting: AutoUpdateSetting = try autoUpdate ?? Self.setting(autoUpdate: true)
-        let host: NSHostingView<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: login, autoUpdate: setting, launcher: .init(), wifiActions: wifiActions, clipboardActions: clipboardActions, pairWindow: pairWindow, avdList: avdList, mirror: mirror))
+        let host: NSHostingView<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: login, autoUpdate: setting, launcher: .init(), wifiActions: wifiActions, clipboardActions: clipboardActions, pairWindow: pairWindow, adbRestart: adbRestart, avdList: avdList, mirror: mirror))
         host.appearance = NSAppearance(named: appearance)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
@@ -290,5 +291,30 @@ struct StatusPanelRenderTests {
         let pool: [PoolEntry] = [.init(name: "Pixel_9", maxInstances: 2)]
 
         Self.expectPanelSized(try Self.render(.live(.mock(pool: pool, generatedAt: Self.now)), named: "live-avd-menus", avdList: list))
+    }
+
+    @Test(arguments: [(NSAppearance.Name.aqua, "live-adb-restart"), (.darkAqua, "live-adb-restart-dark")])
+    func `the restart adb button renders in every appearance`(appearance: NSAppearance.Name, name: String) throws {
+        Self.expectPanelSized(try Self.render(.live(.mock(generatedAt: Self.now)), named: name, appearance: appearance))
+    }
+
+    @Test
+    func `live with a restart in progress renders the panel`() throws {
+        let (gate, release) = AsyncStream.makeStream(of: Void.self)
+        let adbRestart: AdbRestartAction = .init(server: FakeAdbServer(gate: gate))
+        adbRestart.restart()
+        defer { release.yield() }
+
+        Self.expectPanelSized(try Self.render(.live(.mock(generatedAt: Self.now)), named: "live-adb-restarting", adbRestart: adbRestart))
+        #expect(adbRestart.isRestarting)
+    }
+
+    @Test
+    func `live with a restart error caption renders the panel`() async throws {
+        let adbRestart: AdbRestartAction = .init(server: FakeAdbServer(.init(killFailure: .timedOut)))
+        await adbRestart.restart().value
+
+        Self.expectPanelSized(try Self.render(.live(.mock(generatedAt: Self.now)), named: "live-adb-restart-caption", adbRestart: adbRestart))
+        #expect(adbRestart.caption == "adb restart timed out")
     }
 }

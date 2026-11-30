@@ -5,6 +5,7 @@ struct PanelActions: View {
     let items: AVDMenuItems
     let launcher: EmulatorLauncher
     let pairWindow: PairWindowController
+    let adbRestart: AdbRestartAction
 
     var body: some View {
         HStack(spacing: 12) {
@@ -27,6 +28,8 @@ struct PanelActions: View {
                 .fixedSize()
             }
             Button("Pair device…") { pairWindow.show() }
+            Button(adbRestart.isRestarting ? "Restarting adb…" : "Restart adb") { adbRestart.restart() }
+                .disabled(adbRestart.isRestarting)
         }
     }
 }
