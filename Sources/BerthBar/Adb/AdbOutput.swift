@@ -1,4 +1,11 @@
+import BerthCore
+
 enum AdbOutput {
+    static func failureLine(_ result: ShellResult) -> String? {
+        guard !result.succeeded || reportsError(stdout: result.stdout, stderr: result.stderr) else { return nil }
+        return errorLine(stdout: result.stdout, stderr: result.stderr, status: result.status)
+    }
+
     static func errorLine(stdout: String, stderr: String, status: Int32) -> String {
         (lines(stderr) + lines(stdout)).first ?? "adb exited with status \(status)"
     }
@@ -22,6 +29,10 @@ enum AdbOutput {
 
     static func reportsError(stdout: String, stderr: String) -> Bool {
         (lines(stderr) + lines(stdout)).contains { $0.hasPrefix("error:") }
+    }
+
+    static func reportsNoServer(stdout: String, stderr: String) -> Bool {
+        (lines(stderr) + lines(stdout)).contains { $0.hasPrefix("cannot connect to daemon") }
     }
 
     static func reportsNoSuchDevice(stdout: String, stderr: String) -> Bool {

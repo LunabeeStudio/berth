@@ -10,6 +10,7 @@ struct StatusPanel: View {
     let wifiActions: WifiDeviceActions
     let clipboardActions: ClipboardActions
     let pairWindow: PairWindowController
+    let adbRestart: AdbRestartAction
     let avdList: AVDList
     let mirror: MirrorController
 
@@ -77,7 +78,7 @@ struct StatusPanel: View {
 
     @ViewBuilder
     private func menus(_ pool: [PoolEntry]) -> some View {
-        PanelActions(items: AVDMenuItems(avds: avdList.avds, pool: pool), launcher: launcher, pairWindow: pairWindow)
+        PanelActions(items: AVDMenuItems(avds: avdList.avds, pool: pool), launcher: launcher, pairWindow: pairWindow, adbRestart: adbRestart)
         if let error = launcher.error {
             Text(error).font(.caption).foregroundStyle(.secondary)
         }
@@ -88,6 +89,9 @@ struct StatusPanel: View {
             Text(caption).font(.caption).foregroundStyle(.secondary)
         }
         if let caption = clipboardActions.caption {
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+        }
+        if let caption = adbRestart.caption {
             Text(caption).font(.caption).foregroundStyle(.secondary)
         }
     }

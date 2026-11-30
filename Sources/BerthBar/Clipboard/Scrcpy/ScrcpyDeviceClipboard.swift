@@ -99,9 +99,7 @@ struct ScrcpyDeviceClipboard: DeviceClipboard {
     @discardableResult
     private func adbRun(_ arguments: [String], serial: String, deadline: ContinuousClock.Instant) async throws -> String {
         let result: ShellResult = try await execute(adb, arguments, serial: serial, deadline: deadline)
-        guard result.succeeded, !AdbOutput.reportsError(stdout: result.stdout, stderr: result.stderr) else {
-            throw DeviceClipboardError.failed(line: AdbOutput.errorLine(stdout: result.stdout, stderr: result.stderr, status: result.status))
-        }
+        if let line = AdbOutput.failureLine(result) { throw DeviceClipboardError.failed(line: line) }
         return result.trimmedOutput
     }
 

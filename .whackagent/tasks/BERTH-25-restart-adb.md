@@ -1,6 +1,6 @@
 ---
 issue: BERTH-25
-phase:
+phase: validated
 type: feature
 wiki: [broker]
 note: Grilled by autopilot, nobody present. Every decision below tagged (autopilot assumption) waits for the user's confirmation.
@@ -59,8 +59,30 @@ Agents are not allowed to do this: `berth guard` denies `adb kill-server` becaus
 
 ## Implementation
 
+- `Sources/BerthBar/Adb/`: `AdbServer` protocol, `SdkAdbServer` (kill-server 15 s, start-server 30 s, SDK adb), `AdbServerError` (`timedOut` = "adb restart timed out", `failed(line:)`), `AdbRestartAction` (`isRestarting`, `caption`, a second click while running starts nothing).
+- `kill-server` with no server running exits 0 and prints `cannot connect to daemon at tcp:<port>: Connection refused`: `AdbOutput.reportsNoServer` treats it as not an error.
+- `AdbOutput` moved from `Wifi/` to `Adb/` (Wifi, Clipboard and Adb use it). New `AdbOutput.failureLine(_:)` replaces the same guard copied in `SdkWifiAdb`, `ScrcpyDeviceClipboard` and `SdkAdbServer`.
+- `PanelActions` button after "Pair device…", `StatusPanel` caption line, `adbRestart` wired through `StatusItemController` and `BerthBarDelegate`.
+- Tests: `AdbRestartActionTests` (fake server), `AdbOutputTests`, 3 new render tests, `RealAdbServerTests` (skips unless `ANDROID_ADB_SERVER_PORT` is set and is not 5037).
+
 ## Review
 
+### Round validation (autopilot)
+
+Lenses: style ✓ · elegance ✓ · structure ✓ · correctness ✓.
+
+Round 1: 3 minor findings, all fixed by autofix.
+- structure: the adb error guard was copied in `SdkAdbServer` and `SdkWifiAdb` (a third copy in `ScrcpyDeviceClipboard` found while fixing): fixed, one `AdbOutput.failureLine`.
+- structure: `reportsNoServer` lived in `Wifi/AdbOutput`: fixed, `AdbOutput` and its tests moved to `Adb/`.
+- style: static `listenerPid` after the instance test: fixed.
+
+Round 2: clean.
+
 ## Verification
+
+- ✅ Build, `swift test` (244 tests) green after autofix.
+- ✅ Real adb on a private server (`ANDROID_ADB_SERVER_PORT=5099`, re-run after autofix): `kill()` with no server does not throw; `restart()` with no server starts one (pid appears, no caption); a second `restart()` gives a different pid; 0 listeners left. Port 5037 never touched.
+- ✅ Render tests: button after "Pair device…" (light, dark), "Restarting adb…" disabled state, caption "adb restart timed out".
+- Not run by the agent (needs real input, CLAUDE.md Desktop proofs): the click in the popover, the new adb pid after it, the orange adb notice after a real restart. A human checks these.
 
 ## Feedback
