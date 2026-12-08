@@ -21,6 +21,11 @@ Ticket: "Make berth able to screenshot the emulator (android + ios) in an agent 
 - `berth screenshot <serial|udid>` is a client command, like `berth mirror`. It reads the snapshot with `autoSpawn: false`, then runs adb or simctl itself. There is no daemon request and no protocol change. It is faster than a daemon request: the image never goes through the socket.
 - The slot must be a berth slot in state `leased`. There is no owner check, same as mirror. Errors reuse the mirror wording: `not a berth device`, `is <state>, claim it first`. Errors exit 1.
 - Android captures with `adb -s <serial> exec-out screencap -p`, using the SDK adb (`Config.adbPath`). iOS captures with `xcrun simctl io <udid> screenshot`. Each capture is bounded by 15 s.
+- The `android` CLI (0.7) was tested on a leased emulator during the grill and is not used:
+  - `android screen capture` writes a full-resolution PNG in 2.3 to 3.2 s, mostly JVM startup. It has no resize, crop or JPEG. It did not restart the adb server.
+  - `android screen capture -a` draws numbered boxes for `android screen resolve`. That helps tapping, not cropping.
+  - `android layout` takes 5.8 s. Most of its nodes have a `center` but no `bounds`, so it cannot crop an element.
+  - It is not always installed. adb and `uiautomator dump` are always there and faster.
 
 ### Agent optimized output (compression)
 
