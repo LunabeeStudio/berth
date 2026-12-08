@@ -73,6 +73,18 @@ struct StatusPanelRenderTests {
         return .live(.mock(slots: [free, leased, windowed, simulator, booting], pool: pool, generatedAt: now, devices: [phone, wifi, offline, locked]))
     }
 
+    private static func screenshotRows() -> StatusState {
+        let lease: Lease = .mock(owner: .mock(pid: 4242, name: "claude"), label: "demo", grantedAt: now.addingTimeInterval(-9), expiresAt: now.addingTimeInterval(59 * 60))
+        let free: Slot = .mock(serial: "emulator-5554", model: "Pixel_8", state: .free)
+        let leased: Slot = .mock(serial: "emulator-5556", model: "Pixel_9", state: .leased, lease: lease)
+        let windowed: Slot = .mock(serial: "emulator-5558", model: "Pixel_9", state: .leased, lease: .mock(owner: .mock(pid: 99, name: "berth-bar"), label: "you", grantedAt: now.addingTimeInterval(-120), expiresAt: .distantFuture, manual: true), windowed: true)
+        let simulator: Slot = .mock(serial: "UDID-1", model: "iPhone 17", state: .free)
+        let booting: Slot = .mock(serial: "emulator-5560", model: "Pixel_8", state: .booting)
+        let pool: [PoolEntry] = [.init(name: "Pixel_8", maxInstances: 2), .init(name: "Pixel_9", maxInstances: 2), .init(name: "iPhone 17", platform: .ios, maxInstances: 1)]
+        let offline: PhysicalDevice = .mock(serial: "ZX1G22KLMN", model: "Pixel_3a", state: .offline)
+        return .live(.mock(slots: [free, leased, windowed, simulator, booting], pool: pool, generatedAt: now, devices: [.mock(), offline], iosDevices: [.mock()]))
+    }
+
     private static func devices() -> StatusState {
         let phone: PhysicalDevice = .mock()
         let locked: PhysicalDevice = .mock(serial: "adb-9A2B3C4D5E._adb-tls-connect._tcp", model: nil, state: .unauthorized)
@@ -97,6 +109,7 @@ struct StatusPanelRenderTests {
         mirror: MirrorController = .init(),
         wifiActions: WifiDeviceActions = .init(),
         clipboardActions: ClipboardActions = .init(clipboard: FakeDeviceClipboard(.success(nil)), pasteboard: FakeMacPasteboard()),
+        screenshotActions: ScreenshotActions = Self.screenshotActions(),
         pairWindow: PairWindowController = .init(),
         adbRestart: AdbRestartAction = .init(server: FakeAdbServer()),
         avdList: AVDList = .init(load: { [] }),
@@ -109,7 +122,7 @@ struct StatusPanelRenderTests {
             environment: [:]
         )
         let setting: AutoUpdateSetting = try autoUpdate ?? Self.setting(autoUpdate: true)
-        let host: NSHostingView<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: login, autoUpdate: setting, launcher: .init(), wifiActions: wifiActions, clipboardActions: clipboardActions, pairWindow: pairWindow, adbRestart: adbRestart, avdList: avdList, mirror: mirror))
+        let host: NSHostingView<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: login, autoUpdate: setting, launcher: .init(), wifiActions: wifiActions, clipboardActions: clipboardActions, screenshotActions: screenshotActions, pairWindow: pairWindow, adbRestart: adbRestart, avdList: avdList, mirror: mirror))
         host.appearance = NSAppearance(named: appearance)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
@@ -117,6 +130,11 @@ struct StatusPanelRenderTests {
         host.cacheDisplay(in: host.bounds, to: image)
         try PanelPNG.write(image, named: name)
         return image
+    }
+
+    private static func screenshotActions(capture: any ScreenCapture = FakeScreenCapture(result: .success(Data()))) -> ScreenshotActions {
+        let missing: URL = FileManager.default.temporaryDirectory.appendingPathComponent("berth-missing-\(UUID().uuidString).json")
+        return .init(folder: .init(configURL: missing), pasteboard: FakeMacPasteboard(), screenCapture: { _ in capture })
     }
 
     private static func setting(autoUpdate: Bool) throws -> AutoUpdateSetting {
@@ -128,7 +146,7 @@ struct StatusPanelRenderTests {
 
     private static func expectPanelSized(_ image: NSBitmapImageRep) {
         #expect(image.pixelsHigh > 0)
-        #expect(image.size.width == 680)
+        #expect(image.size.width == 710)
     }
 
     private static func expectOpaque(_ image: NSBitmapImageRep) {
@@ -253,6 +271,21 @@ struct StatusPanelRenderTests {
     @Test(arguments: [(NSAppearance.Name.aqua, "live-clipboard"), (.darkAqua, "live-clipboard-dark")])
     func `clipboard buttons render on android rows and on devices in state device`(appearance: NSAppearance.Name, name: String) throws {
         Self.expectPanelSized(try Self.render(Self.clipboardRows(), named: name, appearance: appearance))
+    }
+
+    @Test(arguments: [(NSAppearance.Name.aqua, "live-screenshot"), (.darkAqua, "live-screenshot-dark")])
+    func `screenshot buttons render on android and simulator slots and on devices in state device but not on a USB iPhone`(appearance: NSAppearance.Name, name: String) throws {
+        Self.expectPanelSized(try Self.render(Self.screenshotRows(), named: name, appearance: appearance))
+    }
+
+    @Test
+    func `live with a screenshot caption renders the panel`() async throws {
+        let failure: ScreenCaptureError = .failed(tool: "adb", line: "error: device offline")
+        let screenshotActions: ScreenshotActions = Self.screenshotActions(capture: FakeScreenCapture(result: .failure(failure)))
+        await screenshotActions.capture(.init(device: .mock())).value
+
+        Self.expectPanelSized(try Self.render(Self.screenshotRows(), named: "live-screenshot-caption", screenshotActions: screenshotActions))
+        #expect(screenshotActions.caption == "adb: error: device offline")
     }
 
     @Test

@@ -7,6 +7,7 @@ struct EmulatorRow: View {
     let pool: [PoolEntry]
     let launcher: EmulatorLauncher
     let clipboardActions: ClipboardActions
+    let screenshotActions: ScreenshotActions
     let mirror: MirrorController
 
     var body: some View {
@@ -24,6 +25,7 @@ struct EmulatorRow: View {
             remaining.frame(width: PanelColumns.remaining, alignment: .leading)
             Color.clear.frame(width: PanelColumns.mirror, height: 1).overlay { mirrorButton }
             Color.clear.frame(width: PanelColumns.clipboard, height: 1).overlay { clipboardButton }
+            Color.clear.frame(width: PanelColumns.screenshot, height: 1).overlay { screenshotButton }
         }
         .lineLimit(1)
         .font(.callout)
@@ -42,6 +44,13 @@ struct EmulatorRow: View {
     private var clipboardButton: some View {
         if ClipboardEligibility.showsCopyButton(slot, pool: pool) {
             ClipboardButton(serial: slot.serial, actions: clipboardActions)
+        }
+    }
+
+    @ViewBuilder
+    private var screenshotButton: some View {
+        if ScreenshotEligibility.showsScreenshotButton(slot) {
+            ScreenshotButton(target: .init(slot: slot, pool: pool), actions: screenshotActions)
         }
     }
 

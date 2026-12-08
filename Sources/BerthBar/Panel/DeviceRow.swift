@@ -6,6 +6,7 @@ struct DeviceRow: View {
     let launcher: EmulatorLauncher
     let wifiActions: WifiDeviceActions
     let clipboardActions: ClipboardActions
+    let screenshotActions: ScreenshotActions
     let mirror: MirrorController
 
     var body: some View {
@@ -16,6 +17,7 @@ struct DeviceRow: View {
             Color.clear.frame(width: PanelColumns.kill, height: 1).overlay { actionButton }
             Color.clear.frame(width: PanelColumns.mirror, height: 1).overlay { mirrorButton }
             Color.clear.frame(width: PanelColumns.clipboard, height: 1).overlay { clipboardButton }
+            Color.clear.frame(width: PanelColumns.screenshot, height: 1).overlay { screenshotButton }
         }
         .lineLimit(1)
         .font(.callout)
@@ -51,6 +53,13 @@ struct DeviceRow: View {
     private var clipboardButton: some View {
         if ClipboardEligibility.showsCopyButton(device) {
             ClipboardButton(serial: device.serial, actions: clipboardActions)
+        }
+    }
+
+    @ViewBuilder
+    private var screenshotButton: some View {
+        if ScreenshotEligibility.showsScreenshotButton(device) {
+            ScreenshotButton(target: .init(device: device), actions: screenshotActions)
         }
     }
 }
