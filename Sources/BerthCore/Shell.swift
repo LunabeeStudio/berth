@@ -6,9 +6,19 @@ public struct ShellResult: Sendable {
     public var stdout: String
     public var stderr: String
     public var timedOut: Bool
+    public var stdoutData: Data = .init()
 
     public var succeeded: Bool { status == 0 && !timedOut }
     public var trimmedOutput: String { stdout.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// First non-empty line of stderr, else of stdout: the tool's own error line.
+    public var firstOutputLine: String? {
+        [stderr, stdout]
+            .lazy
+            .flatMap { $0.split(whereSeparator: \.isNewline) }
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .first { !$0.isEmpty }
+    }
 }
 
 public enum ShellError: Error, CustomStringConvertible {
@@ -71,11 +81,13 @@ public enum Shell {
         try? outHandle.close()
         try? errHandle.close()
 
+        let stdoutData: Data = (try? Data(contentsOf: outURL)) ?? .init()
         return ShellResult(
             status: status,
-            stdout: (try? String(contentsOf: outURL, encoding: .utf8)) ?? "",
+            stdout: String(data: stdoutData, encoding: .utf8) ?? "",
             stderr: (try? String(contentsOf: errURL, encoding: .utf8)) ?? "",
-            timedOut: timedOut.isSet
+            timedOut: timedOut.isSet,
+            stdoutData: stdoutData
         )
     }
 }
