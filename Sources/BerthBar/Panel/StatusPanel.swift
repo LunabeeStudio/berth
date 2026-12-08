@@ -9,6 +9,7 @@ struct StatusPanel: View {
     let launcher: EmulatorLauncher
     let wifiActions: WifiDeviceActions
     let clipboardActions: ClipboardActions
+    let screenshotActions: ScreenshotActions
     let pairWindow: PairWindowController
     let adbRestart: AdbRestartAction
     let avdList: AVDList
@@ -38,7 +39,7 @@ struct StatusPanel: View {
                 .keyboardShortcut("q")
         }
         .padding(12)
-        .frame(width: 680)
+        .frame(width: 710)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
@@ -54,14 +55,14 @@ struct StatusPanel: View {
             Text("none running").foregroundStyle(.secondary)
         }
         ForEach(snapshot.slots) { slot in
-            EmulatorRow(slot: slot, now: model.now, pool: snapshot.pool, launcher: launcher, clipboardActions: clipboardActions, mirror: mirror)
+            EmulatorRow(slot: slot, now: model.now, pool: snapshot.pool, launcher: launcher, clipboardActions: clipboardActions, screenshotActions: screenshotActions, mirror: mirror)
         }
         Text("Devices").font(.subheadline.bold())
         if snapshot.hasNoDevices {
             Text("none connected").foregroundStyle(.secondary)
         }
         ForEach(snapshot.devices) { device in
-            DeviceRow(device: device, launcher: launcher, wifiActions: wifiActions, clipboardActions: clipboardActions, mirror: mirror)
+            DeviceRow(device: device, launcher: launcher, wifiActions: wifiActions, clipboardActions: clipboardActions, screenshotActions: screenshotActions, mirror: mirror)
         }
         ForEach(snapshot.iosDevices) { device in
             IOSDeviceRow(device: device)
@@ -89,6 +90,9 @@ struct StatusPanel: View {
             Text(caption).font(.caption).foregroundStyle(.secondary)
         }
         if let caption = clipboardActions.caption {
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+        }
+        if let caption = screenshotActions.caption {
             Text(caption).font(.caption).foregroundStyle(.secondary)
         }
         if let caption = adbRestart.caption {

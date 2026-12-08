@@ -12,6 +12,7 @@ struct IOSDeviceRow: View {
             Color.clear.frame(width: PanelColumns.kill, height: 1)
             Color.clear.frame(width: PanelColumns.mirror, height: 1)
             Color.clear.frame(width: PanelColumns.clipboard, height: 1)
+            Color.clear.frame(width: PanelColumns.screenshot, height: 1)
         }
         .lineLimit(1)
         .font(.callout)

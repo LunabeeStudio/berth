@@ -46,6 +46,7 @@ public struct Config: Codable, Sendable {
     public var bootTimeoutSeconds: Int
     public var snapshotName: String
     public var autoUpdate: Bool
+    public var screenshotFolder: String?
     public var pool: [PoolEntry]
 
     public init(
@@ -56,6 +57,7 @@ public struct Config: Codable, Sendable {
         bootTimeoutSeconds: Int = 300,
         snapshotName: String = "berth-clean",
         autoUpdate: Bool = true,
+        screenshotFolder: String? = nil,
         pool: [PoolEntry] = []
     ) {
         self.sdkRoot = sdkRoot
@@ -65,6 +67,7 @@ public struct Config: Codable, Sendable {
         self.bootTimeoutSeconds = bootTimeoutSeconds
         self.snapshotName = snapshotName
         self.autoUpdate = autoUpdate
+        self.screenshotFolder = screenshotFolder
         self.pool = pool
     }
 
@@ -78,6 +81,7 @@ public struct Config: Codable, Sendable {
         bootTimeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .bootTimeoutSeconds) ?? defaults.bootTimeoutSeconds
         snapshotName = try c.decodeIfPresent(String.self, forKey: .snapshotName) ?? defaults.snapshotName
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? defaults.autoUpdate
+        screenshotFolder = try c.decodeIfPresent(String.self, forKey: .screenshotFolder)
         pool = try c.decodeIfPresent([PoolEntry].self, forKey: .pool) ?? []
     }
 
@@ -122,6 +126,13 @@ public struct Config: Codable, Sendable {
     public static func setAutoUpdate(_ value: Bool, at url: URL = Paths.config) throws {
         try editRawJSON(at: url) { object, _ in
             object[CodingKeys.autoUpdate.stringValue] = value
+            return true
+        }
+    }
+
+    public static func setScreenshotFolder(_ path: String, at url: URL = Paths.config) throws {
+        try editRawJSON(at: url) { object, _ in
+            object[CodingKeys.screenshotFolder.stringValue] = path
             return true
         }
     }

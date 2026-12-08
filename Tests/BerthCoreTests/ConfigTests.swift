@@ -136,6 +136,38 @@ struct ConfigTests {
     }
 
     @Test
+    func `screenshotFolder is nil when the key is absent and read when present`() throws {
+        let absent: Config = try JSONDecoder().decode(Config.self, from: Data(#"{"maxRunning": 3}"#.utf8))
+        let present: Config = try JSONDecoder().decode(Config.self, from: Data(#"{"screenshotFolder": "/tmp/shots"}"#.utf8))
+
+        #expect(absent.screenshotFolder == nil)
+        #expect(present.screenshotFolder == "/tmp/shots")
+    }
+
+    @Test
+    func `setScreenshotFolder writes the key and keeps unknown keys`() throws {
+        let url: URL = Self.temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(#"{"future": {"a": [1, 2]}, "maxRunning": 3}"#.utf8).write(to: url)
+
+        try Config.setScreenshotFolder("/tmp/shots", at: url)
+
+        let object: [String: Any] = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let expected: [String: Any] = ["future": ["a": [1, 2]], "maxRunning": 3, "screenshotFolder": "/tmp/shots"]
+        #expect(NSDictionary(dictionary: object).isEqual(to: expected))
+        #expect(try Config.load(from: url)?.screenshotFolder == "/tmp/shots")
+    }
+
+    @Test
+    func `setScreenshotFolder throws on a missing file and creates nothing`() {
+        let url: URL = Self.temporaryURL()
+
+        #expect(throws: (any Error).self) { try Config.setScreenshotFolder("/tmp/shots", at: url) }
+
+        #expect(!FileManager.default.fileExists(atPath: url.path))
+    }
+
+    @Test
     func `appendPoolEntry adds the entry and keeps every other key`() throws {
         let url: URL = Self.temporaryURL()
         defer { try? FileManager.default.removeItem(at: url) }

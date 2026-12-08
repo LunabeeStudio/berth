@@ -10,6 +10,7 @@ final class StatusItemController: NSObject {
     private let autoUpdate: AutoUpdateSetting
     private let launcher: EmulatorLauncher
     private let wifiActions: WifiDeviceActions
+    private let screenshotFolder: ScreenshotFolderSetting
     private let pairWindow: PairWindowController
     private let avdList: AVDList
     private let mirror: MirrorController
@@ -18,17 +19,18 @@ final class StatusItemController: NSObject {
     private var shownSymbol: String?
     private var shownTitle: String?
 
-    init(model: StatusModel, launchAtLogin: LaunchAtLogin, autoUpdate: AutoUpdateSetting, launcher: EmulatorLauncher, wifiActions: WifiDeviceActions, clipboardActions: ClipboardActions, pairWindow: PairWindowController, adbRestart: AdbRestartAction, avdList: AVDList, mirror: MirrorController) {
+    init(model: StatusModel, launchAtLogin: LaunchAtLogin, autoUpdate: AutoUpdateSetting, launcher: EmulatorLauncher, wifiActions: WifiDeviceActions, clipboardActions: ClipboardActions, screenshotActions: ScreenshotActions, pairWindow: PairWindowController, adbRestart: AdbRestartAction, avdList: AVDList, mirror: MirrorController) {
         self.model = model
         self.launchAtLogin = launchAtLogin
         self.autoUpdate = autoUpdate
         self.launcher = launcher
         self.wifiActions = wifiActions
+        screenshotFolder = screenshotActions.folder
         self.pairWindow = pairWindow
         self.avdList = avdList
         self.mirror = mirror
         super.init()
-        let content: NSHostingController<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: launchAtLogin, autoUpdate: autoUpdate, launcher: launcher, wifiActions: wifiActions, clipboardActions: clipboardActions, pairWindow: pairWindow, adbRestart: adbRestart, avdList: avdList, mirror: mirror))
+        let content: NSHostingController<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: launchAtLogin, autoUpdate: autoUpdate, launcher: launcher, wifiActions: wifiActions, clipboardActions: clipboardActions, screenshotActions: screenshotActions, pairWindow: pairWindow, adbRestart: adbRestart, avdList: avdList, mirror: mirror))
         content.sizingOptions = .preferredContentSize
         popover.contentViewController = content
         popover.behavior = .transient
@@ -54,12 +56,16 @@ final class StatusItemController: NSObject {
         guard let button = item.button else { return }
         if popover.isShown { popover.performClose(nil) }
         launchAtLogin.refresh()
+        screenshotFolder.refresh()
         let menu: NSMenu = StatusMenu.make(
             version: BerthVersion.current,
             launchAtLogin: launchAtLogin.isEnabled,
             target: self,
             openRepository: #selector(openRepository),
             toggleLaunchAtLogin: #selector(toggleLaunchAtLogin),
+            screenshotFolder: screenshotFolder.displayPath,
+            screenshotFolderAvailable: screenshotFolder.isAvailable,
+            chooseScreenshotFolder: #selector(chooseScreenshotFolder),
             quit: #selector(quit)
         )
         // Attached for one click, so the system places the menu and highlights the button. The click returns once the menu
@@ -82,6 +88,17 @@ final class StatusItemController: NSObject {
         launchAtLogin.isEnabled.toggle()
     }
 
+    @objc private func chooseScreenshotFolder() {
+        let panel: NSOpenPanel = .init()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = screenshotFolder.url
+        NSApp.activate()
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        screenshotFolder.choose(url)
+    }
+
     @objc private func quit() {
         NSApp.terminate(nil)
     }
@@ -93,6 +110,7 @@ final class StatusItemController: NSObject {
         } else {
             launchAtLogin.refresh()
             autoUpdate.refresh()
+            screenshotFolder.refresh()
             Task { await avdList.refresh() }
             NSApp.activate()
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)

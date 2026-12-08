@@ -1,6 +1,6 @@
 ---
 issue: BERTH-27
-phase:
+phase: validated
 type: feature
 wiki: [architecture]
 note: Split from BERTH-26 during its grill. Builds on the BerthCore/Screenshot core from BERTH-26, which must land first.
@@ -74,8 +74,55 @@ Source: split from BERTH-26 ("Make berth able to screenshot the emulator (androi
 
 ## Implementation
 
+Autopilot round, 2 bricks, one implementer. Stacked on BERTH-26, whose branch this one is rebased on.
+
+- Brick 1, logic:
+  - `Sources/BerthBar/Screenshot/`:
+    - `ScreenshotTarget` holds platform, serial, model and instance, and picks the BerthCore capture.
+    - `ScreenshotEligibility`, `ScreenshotActions`, `ScreenshotFolderSetting`, `ScreenshotSaveError`.
+  - `Config.screenshotFolder` and `setScreenshotFolder(_:at:)`.
+  - `MacPasteboard.replaceContents(withPNG:)`. The system version writes `.png` and `.tiff`.
+- Brick 2, UI:
+  - `Panel/ScreenshotButton` and the `PanelColumns.screenshot` column on `EmulatorRow` and `DeviceRow`. `IOSDeviceRow` gets a spacer, and the panel is 710 pt wide.
+  - The caption shows in the panel.
+  - `StatusMenu` has the folder item after "Launch at Login". `StatusItemController` runs the `NSOpenPanel` and refreshes the setting on right click and when the popover opens.
+- File name: the device name, never the lease label. A slot uses its model and instance. A device row uses its model, else its serial.
+- Decisions made by autopilot:
+  - The missing-folder caption shows the path with home shortened to `~` (`Screenshot folder missing: ~/Shots`), like the tooltip and the menu. (autopilot assumption)
+  - When the folder exists but the write fails, the caption reads `Cannot save to <path>: <reason>`, and the image is still copied. (autopilot assumption)
+  - The `NSOpenPanel` calls `NSApp.activate()` first. berth-bar is an accessory app, so the panel would otherwise open behind other windows.
+- Build ✅, no new warnings. `swift test` ✅: BerthBarTests 276, the other targets green.
+- Opt-in real-device test: `BERTH_SCREENSHOT_SERIAL=<serial> [BERTH_SCREENSHOT_PLATFORM=ios] swift test --filter RealDeviceScreenshotTests`.
+
 ## Review
 
+### validation (autopilot)
+
+- Lenses: style ✓, elegance ✓, structure ✓, correctness ✓. No focus topics. No validation-stage tools.
+- Every acceptance criterion and decision was checked in the code. Both autopilot assumptions agree with the spec.
+- Round 1 found 2 minor findings:
+  - Fixed: with no `config.json`, the folder choice was dropped silently. `ScreenshotFolderSetting.isAvailable` now behaves like `AutoUpdateSetting`. The menu item is disabled when the config cannot be read, and the menu sets `autoenablesItems = false` so the disabled state holds. The other items keep their behavior, as checked.
+  - Fixed: the static `folder(for:home:)` now comes before the instance methods.
+- Round 2 was clean.
+- After autofix, build and the 4 test targets are green (BerthBar 279), with no new warnings. The render tests are green. The capture path is untouched, so the real-device proof still holds.
+
 ## Verification
+
+Runtime check (autopilot, `verify.mode: always`). Desktop proof rules were followed: no click, key, focus or AX action, and no screencapture.
+
+- Panel render tests (`BERTH_PANEL_PNG_DIR`, 27 tests):
+  - The camera button shows on Android slots that are free, leased or windowed, on the simulator slot, and on the device row in state `device`.
+  - It does not show on a booting slot, an offline device or the USB iPhone.
+  - The panel is 710 pt wide, in aqua and in dark. The failure caption renders under the buttons.
+- Menu (`StatusMenuTests`): the order is `… Launch at Login, Screenshot Folder: ~/Downloads…, - , Quit berth-bar`, and the action is wired.
+- Real capture through `ScreenshotActions`, with devices leased through berth and released after:
+  - emulator-5556 gave `Saved Proof-1-20261208-090654.png, copied`, 1080×2424, which is the device size from `wm size`.
+  - The iPhone 17 simulator gave 1206×2622.
+  - The fake pasteboard got bytes identical to the saved file.
+- Human only:
+  - Clicking the camera button.
+  - Pasting in Preview (File > New from Clipboard), which proves the real `NSPasteboard` image write.
+  - The `NSOpenPanel` folder choice from the right-click menu.
+  - The tooltip text. It is built from the unit-tested `displayPath`, but no render shows it.
 
 ## Feedback
