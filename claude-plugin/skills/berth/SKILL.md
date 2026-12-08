@@ -1,6 +1,6 @@
 ---
 name: berth
-description: Use whenever a task needs an Android emulator or iOS simulator - running adb, emulator, Gradle connected or instrumented tests or install tasks, xcrun simctl, xcodebuild test, UI tests, or screenshots on a device, or a human must act on it (login, sign-in, 2FA, captcha, showing the emulator or simulator window). Explains how to claim and release devices with berth so parallel agents do not collide.
+description: Use whenever a task needs an Android emulator or iOS simulator - running adb, emulator, Gradle connected or instrumented tests or install tasks, xcrun simctl, xcodebuild test, UI tests, or a screenshot, capture screen or crop element on a device, or a human must act on it (login, sign-in, 2FA, captcha, showing the emulator or simulator window). Explains how to claim and release devices with berth so parallel agents do not collide.
 ---
 
 ## Android emulators (berth)
@@ -55,6 +55,23 @@ berth release "$UDID"                                                # always re
 
 - A released simulator is erased; nothing you install survives.
 - `berth claim` without `--ios` still returns an Android emulator.
+
+## Screenshots (berth)
+
+Screenshot the device you claimed, sized for an agent: scaled to 1568 px on the long edge, saved under `$TMPDIR/berth/screenshots/`. The command prints only the file path; read it.
+
+```bash
+berth screenshot "$SERIAL"                                       # use the UDID for a simulator
+berth screenshot "$SERIAL" --rect 0,300,1080,600                 # x,y,w,h in device pixels, the ones `adb shell input tap` uses
+berth screenshot "$SERIAL" --id login --padding 24               # Android: crop to a resource-id (com.app:id/login or login), plus 24 px
+```
+
+- `--max-size 0` keeps device resolution; `--jpeg --quality 60` writes a smaller JPEG.
+- `-o <dir>/` or `-o <file>` chooses where it goes: use your scratchpad when reading outside the project asks for permission.
+- `--json` prints path, sizes, scale and the cropped rect instead of only the path.
+- `--id` is Android only and matches `resource-id` exactly; Compose test tags need `testTagsAsResourceId = true`.
+- A rect past the screen is clamped; one fully outside it fails.
+- The device must be leased to you: `berth claim` first.
 
 ## When a human must act on the device
 

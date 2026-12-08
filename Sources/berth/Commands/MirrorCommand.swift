@@ -22,6 +22,9 @@ struct MirrorCommand: AsyncParsableCommand {
             do {
                 let target: MirrorTarget = try MirrorResolver.resolve(serial: serial, in: snapshot)
                 try await Self.open(target)
+            } catch let error as LeasedSlotError {
+                printError("berth: \(error)")
+                throw ExitCode.failure
             } catch let error as MirrorError {
                 printError("berth: \(error)")
                 throw ExitCode.failure

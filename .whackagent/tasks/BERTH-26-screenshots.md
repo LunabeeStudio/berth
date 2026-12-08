@@ -1,6 +1,6 @@
 ---
 issue: BERTH-26
-phase:
+phase: validated
 type: feature
 wiki: [cli, claude-code, architecture]
 note: Split during grill. The berth-bar camera button and its folder setting moved to BERTH-27, blocked by this ticket.
@@ -109,8 +109,55 @@ Ticket: "Make berth able to screenshot the emulator (android + ios) in an agent 
 
 ## Implementation
 
+Autopilot round, 3 bricks, one implementer.
+
+- Brick 1, screenshot core in `Sources/BerthCore/Screenshot/`:
+  - `Capture/`: `ScreenCapture`, `AndroidScreenCapture`, `SimulatorScreenCapture`, `ScreenCaptureError`. Each capture is bounded by 15 s.
+  - `Image/`: `ScreenshotImage`, `ScreenshotRect`, `ScreenshotFormat`, `ScreenshotResult`, `ScreenshotImageError`.
+  - `Naming/ScreenshotName`.
+  - `ShellResult` gains `stdoutData` and `firstOutputLine`. `Shell.Run` and `Shell.system` are the injection point for fakes.
+- Brick 2, the `berth screenshot` command:
+  - `Sources/berth/Device/LeasedSlotResolver` (with `LeasedSlot`, `LeasedSlotError`) is now shared with mirror. Mirror's wording is unchanged.
+  - `Sources/berth/Commands/ScreenshotCommand.swift`.
+  - `Sources/berth/Screenshot/`: options, flow, destination, output, and `Element/` (uiautomator dump parser and its source).
+- Brick 3, docs: `## Screenshots (berth)` in `docs/AGENTS.md` and the berth skill body. The skill description gains the trigger words.
+- Tests: Core and CLI suites mirror the tree.
+- Build ✅, no new warnings. `swift test` ✅: berthTests 104, BerthCoreTests 128, BerthDaemonTests 192, BerthBarTests 244.
+- Notes:
+  - A full resource-id tag keeps only the part after `:id/` in the file name.
+  - Name collision is checked just before the write, not with an exclusive create. Two writers in the same second can race.
+  - The dump runs before the capture, so a missing id never captures.
+
 ## Review
 
+### validation (autopilot)
+
+- Lenses: style ✓, elegance ✓, structure ✓, correctness ✓. No focus topics. No validation-stage tools.
+- Round 1 found 11 minor findings and no correctness bug. Every acceptance criterion and decision was checked in the code.
+  - Fixed: `CommandRunner` and `SystemCommandRunner` moved from BerthBar to BerthCore and are injected into capture and dump. `Shell.Run` is removed.
+  - Fixed: the test snapshot helper is built on Core `.mock`. One shared `ScreenshotImage.mockPNG` fixture replaces two copies.
+  - Fixed: `Sources/berth/Screenshot/` is split into `Options/`, `Output/` and `Element/`.
+  - Fixed: member order, one type per file, a private extension, explicit types, `.init`, and `let` on `ScreenshotRect`.
+  - Fixed: `ScreenshotFlow` computes one immutable `Crop` with an exhaustive switch.
+  - Withdrawn: "one fake across test targets". Package.swift has no shared test-support target, so each test target keeps its own small fake.
+- Round 2 found one new minor finding: two leading blank lines in a test file. It is fixed, and the PM checked the file start.
+- Verdict: clean.
+- After autofix, build and the 4 test targets are green, with no new warnings. The runtime smoke on a leased emulator is green (default, `--id` with padding and JSON, missing id, rect with JPEG).
+
 ## Verification
+
+Runtime check (autopilot, `verify.mode: always`, CLI). Devices were leased through the installed berth 0.9.0 daemon, with label BERTH-26, and the worktree's debug `berth` was run against them. Both were released.
+
+- Android emulator-5554 (Pixel_9, 1080×2424):
+  - The default command printed `$TMPDIR/berth/screenshots/BERTH-26-20261208-084800.png`, a PNG of 699×1568.
+  - Three captures in the same second got `-2` and `-3`.
+  - `--max-size 0` gave 1080×2424. `--jpeg --quality 60` gave a `.jpg` of 132 KB against a 1.6 MB PNG.
+  - `--rect 0,0,540,1200` gave 540×1200. A rect past the edge was clamped. A rect fully outside the screen exited 1.
+  - `--id date` gave 200×51 at the real bounds. `--padding 20` gave 240×91. A missing id exited 1 with `berth: no element launcher_nope on screen`.
+  - `--rect` with `--id` exited 64. `--json` printed all 9 fields. `-o <dir>`, `-o <dir>/` and `-o <file>` wrote where expected.
+  - A bogus serial and a slot that is not leased exited 1 with mirror's messages.
+  - One PNG was opened and showed the real launcher.
+- iOS simulator, iPhone 17 (1206×2622): the default PNG was 721×1568, `--max-size 0` gave 1206×2622, and `--id` exited 1 with `berth: --id is Android only`.
+- Not proved on a device: the several-matches notice and a failing dump. Unit tests cover both.
 
 ## Feedback
