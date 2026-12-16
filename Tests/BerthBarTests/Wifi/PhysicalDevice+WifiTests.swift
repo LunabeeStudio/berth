@@ -14,4 +14,14 @@ struct PhysicalDeviceWifiTests {
     func `a usb or emulator serial is not a wifi serial`(serial: String) {
         #expect(!PhysicalDevice.mock(serial: serial).isWifi)
     }
+
+    @Test
+    func `localhost with a port is a cloud serial`() {
+        #expect(PhysicalDevice.mock(serial: "localhost:44767").isCloud)
+    }
+
+    @Test(arguments: ["R3CT312YV5B", "emulator-5554", "192.168.100.200:5555", "localhost", "localhost:", "localhost:abc", "localhost:1:2", ""])
+    func `any other serial is not a cloud serial`(serial: String) {
+        #expect(!PhysicalDevice.mock(serial: serial).isCloud)
+    }
 }

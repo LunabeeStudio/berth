@@ -10,7 +10,7 @@ struct AndroidUIHierarchySourceTests {
     }
 
     @Test
-    func `dumps the hierarchy to the tty and drops adb's trailing line`() async throws {
+    func `stops the android layout server, dumps the hierarchy to the tty and drops adb's trailing line`() async throws {
         let output: String = "<?xml version='1.0'?><hierarchy rotation=\"0\"></hierarchy>UI hierarchy dumped to: /dev/tty"
         let runner: StubCommandRunner = .init(.init(status: 0, stdout: output, stderr: "", timedOut: false))
         let source: AndroidUIHierarchySource = .init(serial: "emulator-5554", adb: "/sdk/adb", runner: runner)
@@ -18,7 +18,10 @@ struct AndroidUIHierarchySourceTests {
         let xml: String = try await source.xml()
 
         #expect(xml == "<?xml version='1.0'?><hierarchy rotation=\"0\"></hierarchy>")
-        #expect(runner.arguments == ["-s", "emulator-5554", "exec-out", "uiautomator", "dump", "/dev/tty"])
+        #expect(runner.calls == [
+            ["-s", "emulator-5554", "shell", "am", "force-stop", "com.android.cli.interact.instrumentation"],
+            ["-s", "emulator-5554", "exec-out", "uiautomator", "dump", "/dev/tty"]
+        ])
     }
 
     @Test

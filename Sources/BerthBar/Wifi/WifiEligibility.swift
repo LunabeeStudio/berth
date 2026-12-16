@@ -6,6 +6,6 @@ enum WifiEligibility {
     }
 
     static func showsSwitchToWifiButton(_ device: PhysicalDevice) -> Bool {
-        !KillEligibility.showsKillButton(device) && !device.isWifi && device.state == .device
+        !KillEligibility.showsKillButton(device) && !device.isWifi && !device.isCloud && device.state == .device
     }
 }

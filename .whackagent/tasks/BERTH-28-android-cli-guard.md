@@ -1,6 +1,6 @@
 ---
 issue: BERTH-28
-phase:
+phase: review
 type: feature
 wiki: [claude-code, cli, glossary]
 note:
@@ -90,8 +90,26 @@ Glossary: + `Cloud device` | never `remote device`, `streamed device` | code `is
 
 ## Implementation
 
+Coded in session, 4 bricks.
+
+- `Sources/berth/Guard/Rules/Android/AndroidCLIRule.swift` is the new rule, registered in `DeviceCommandGuard.defaultRules`. The six existing rules moved to `Rules/Android/` and `Rules/IOS/` without edits.
+- `AndroidUIHierarchySource.xml()` force-stops the layout server first, with a 5 s timeout, and ignores the result.
+- `PhysicalDevice.isCloud` sits next to `isWifi`. `WifiEligibility.showsSwitchToWifiButton` excludes cloud devices. "Disconnect" was already hidden, because `isWifi` is false for `localhost`.
+- The `android` CLI part is a section of the Android chapter in `SKILL.md` and `docs/AGENTS.md`. The guard line of `README.md` names the new rule.
+- Tests: `AndroidCLIRuleTests` is new. The Wi-Fi, dump and panel render tests cover the rest. `StubCommandRunner` now records every call.
+- Build: `swift build`, no warning. Tests: `swift test`, 4 bundles pass (112, 192, 131 and 282 tests).
+
 ## Review
 
 ## Verification
+
+Round 1, on the leased `emulator-5556` (Pixel_10_Pro) with `android` 1.1.16717390:
+
+- With the layout server package uninstalled, `berth screenshot emulator-5556 --id com.android.settings:id/app_bar` exits 0.
+- After `android layout --device=emulator-5556`, the server runs. Installed berth 0.10.0 exits 1 with `berth: Killed`. The built berth prints the image path, exits 0, and the server is stopped.
+- `android layout --device=emulator-5556` then returns the layout again.
+- Every guard criterion was sent as a hook payload to the built `berth guard`: 15 denied with exit 2, 20 allowed with exit 0, no mismatch.
+- `live-devices.png` and `live-devices-dark.png` show `localhost:44767` with mirror, clipboard and screenshot, and no Wi-Fi button. USB and Wi-Fi rows keep theirs.
+- `DeviceCommandGuardTests` passes unchanged, and so does `PluginSyncTests`.
 
 ## Feedback

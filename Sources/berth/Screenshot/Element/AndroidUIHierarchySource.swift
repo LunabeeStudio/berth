@@ -3,6 +3,7 @@ import Foundation
 
 struct AndroidUIHierarchySource: UIHierarchySource {
     private static let closingTag: String = "</hierarchy>"
+    private static let layoutServer: String = "com.android.cli.interact.instrumentation"
 
     private let serial: String
     private let adb: String
@@ -15,6 +16,7 @@ struct AndroidUIHierarchySource: UIHierarchySource {
     }
 
     func xml() async throws -> String {
+        await stopLayoutServer()
         let result: ShellResult = try await runner.run(adb, Self.arguments(serial: serial), timeout: .seconds(15))
         if result.timedOut { throw ScreenshotError.dumpFailed("adb timed out") }
         guard
@@ -28,5 +30,10 @@ struct AndroidUIHierarchySource: UIHierarchySource {
 
     static func arguments(serial: String) -> [String] {
         ["-s", serial, "exec-out", "uiautomator", "dump", "/dev/tty"]
+    }
+
+    /// `android layout` leaves this server running, and Android kills `uiautomator dump` while it holds UiAutomation.
+    private func stopLayoutServer() async {
+        _ = try? await runner.run(adb, ["-s", serial, "shell", "am", "force-stop", Self.layoutServer], timeout: .seconds(5))
     }
 }

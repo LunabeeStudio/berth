@@ -89,11 +89,12 @@ struct StatusPanelRenderTests {
         let phone: PhysicalDevice = .mock()
         let locked: PhysicalDevice = .mock(serial: "adb-9A2B3C4D5E._adb-tls-connect._tcp", model: nil, state: .unauthorized)
         let wifi: PhysicalDevice = .mock(serial: "192.168.100.200:5555", model: "Pixel_Fold")
+        let cloud: PhysicalDevice = .mock(serial: "localhost:44767", model: "Pixel_10")
         let emulator: PhysicalDevice = .mock(serial: "emulator-5554", model: "Pixel_9")
         let booting: PhysicalDevice = .mock(serial: "emulator-5556", model: "sdk_gphone64_arm64", state: .offline)
         let usbOffline: PhysicalDevice = .mock(serial: "ZX1G22KLMN", model: "Pixel_3a", state: .offline)
         let usbLocked: PhysicalDevice = .mock(serial: "0A1B2C3D4E5F", model: nil, state: .unauthorized)
-        return .live(.mock(generatedAt: now, devices: [phone, locked, wifi, emulator, booting, usbOffline, usbLocked]))
+        return .live(.mock(generatedAt: now, devices: [phone, locked, wifi, cloud, emulator, booting, usbOffline, usbLocked]))
     }
 
     private static func iosDevices() -> StatusState {
