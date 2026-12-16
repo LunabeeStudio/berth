@@ -99,6 +99,8 @@ Coded in session, 4 bricks.
 - Tests: `AndroidCLIRuleTests` is new. The Wi-Fi, dump and panel render tests cover the rest. `StubCommandRunner` now records every call.
 - Build: `swift build`, no warning. Tests: `swift test`, 4 bundles pass (112, 192, 131 and 282 tests).
 
+At close, the ticket moved to milestone 0.10.1 and the plugin versions went from 0.11.0 to 0.10.1, on the user's request.
+
 ## Review
 
 ### validation, round 1
