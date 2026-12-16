@@ -1,6 +1,6 @@
 ---
 issue: BERTH-28
-phase: review
+phase: validated
 type: feature
 wiki: [claude-code, cli, glossary]
 note:
@@ -101,6 +101,13 @@ Coded in session, 4 bricks.
 
 ## Review
 
+### validation, round 1
+
+- Build and tests: green, no warning. No project tool is configured.
+- Lenses: style, elegance, structure and correctness all ran. No topic is configured.
+- 🟡 [structure] `PhysicalDevice+Wifi.swift`: `isCloud` repeated the `host:port` parse of `isIPAddressWithPort`. Fixed: both use `hostBeforePort`.
+- After the fix, build and tests are green and the verifier is clean. No finding was withdrawn or disputed.
+
 ## Verification
 
 Round 1, on the leased `emulator-5556` (Pixel_10_Pro) with `android` 1.1.16717390:
@@ -111,5 +118,7 @@ Round 1, on the leased `emulator-5556` (Pixel_10_Pro) with `android` 1.1.1671739
 - Every guard criterion was sent as a hook payload to the built `berth guard`: 15 denied with exit 2, 20 allowed with exit 0, no mismatch.
 - `live-devices.png` and `live-devices-dark.png` show `localhost:44767` with mirror, clipboard and screenshot, and no Wi-Fi button. USB and Wi-Fi rows keep theirs.
 - `DeviceCommandGuardTests` passes unchanged, and so does `PluginSyncTests`.
+
+Validation round, after the `hostBeforePort` fix: `live-devices.png` and `live-devices-dark.png` are byte-identical to round 1.
 
 ## Feedback
