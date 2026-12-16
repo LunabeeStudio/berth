@@ -14,7 +14,7 @@ Preferred — claim, run, release in one command (the emulator is released even 
 berth run --label "<ticket key or short task name>" --timeout 110 -- ./gradlew connectedDebugAndroidTest
 ```
 
-`ANDROID_SERIAL` is set for the command, so `adb`, Gradle and the `android` CLI target the claimed emulator.
+`ANDROID_SERIAL` is set for the command, so `adb` and Gradle target the claimed emulator. The `android` CLI ignores it: see below.
 
 For several steps on the same emulator:
 
@@ -33,6 +33,21 @@ berth release "$SERIAL"                                          # always releas
 - Leases expire after 1 h (`berth renew "$SERIAL"` to extend) and are reclaimed when your session ends.
 - `berth status` shows who holds what and the waiting queue.
 - Tell the user: if Android Studio runs next to agents, set ADB server lifecycle management → "Use existing manually managed server" so it never restarts the shared adb server.
+
+### `android` CLI
+
+Google's `android` CLI never reads `ANDROID_SERIAL`. Pass the leased serial on every device command (`run`, `install`, `layout`, `input`, `screen capture`, `profiler`):
+
+```bash
+android run --device="$SERIAL" app/build/outputs/apk/debug/app-debug.apk
+android layout --device="$SERIAL"
+berth run --label "<ticket key or short task name>" --timeout 110 -- sh -c 'android run --device="$ANDROID_SERIAL" app/build/outputs/apk/debug/app-debug.apk'
+```
+
+- Never pass an AVD name to `--device`: berth runs several instances of one AVD. Never pick a serial from `adb devices`: it can be another agent's emulator.
+- `android install` and `android run` are fine with `--device`.
+- Never run `android emulator start`, `stop` or `remove`, nor `android device hub`: the guard blocks them. Use `berth claim`, `berth release` and `berth mirror`.
+- Compose previews: use `android preview render`, it needs no device.
 
 ## iOS simulators (berth)
 
