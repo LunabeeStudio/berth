@@ -29,7 +29,7 @@ final class FakePreparer: AVDPreparing {
     var completed: [String] { state.withLock { $0.completed } }
 
     func holdPrepares(_ hold: Bool) { state.withLock { $0.hold = hold } }
-    func failPrepares(_ message: String) { state.withLock { $0.failure = message } }
+    func failPrepares(_ message: String?) { state.withLock { $0.failure = message } }
     func setLive(_ serials: Set<String>) { state.withLock { $0.live = serials } }
     func setName(_ name: String, of serial: String) { state.withLock { $0.names[serial] = name } }
 

@@ -124,6 +124,10 @@ It never starts the daemon: while the daemon is down the panel says so, and it r
   without one it cold boots.
 - **Reset on release**: restart from the clean snapshot (the emulator refuses `snapshot load` under `-read-only`,
   and a read-only instance drops every write on exit). Takes ~5 s.
+- **Stale snapshot**: an emulator or system image update can make the emulator refuse the clean snapshot and cold boot
+  instead. berth checks every boot, and rebuilds the snapshot (about a minute) once no one uses the AVD; claims for that
+  AVD wait meanwhile. If the rebuild fails, `berth status`, `berth top`, `berth claim` and `berth-bar` show the reason and
+  the command to run, `berth prepare <AVD>`. berth does not retry on its own until that command succeeds or the daemon restarts.
 - **Queue**: strict FIFO, except a waiter for a busy AVD never blocks a waiter that can use a free one.
   When the global limit is reached, an idle emulator of another AVD is stopped to make room.
 - **Abandoned leases**: the owner is the nearest non-shell ancestor of `berth claim` (for Claude Code: the `claude`

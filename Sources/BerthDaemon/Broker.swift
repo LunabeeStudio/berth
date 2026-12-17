@@ -17,6 +17,11 @@ public actor Broker {
         case cancelled
     }
 
+    private struct PrepareClient {
+        let conn: UUID
+        let sink: AsyncStream<Event>.Continuation
+    }
+
     private struct ReplacementMark {
         let slowSince: Date
         let replacement: String
@@ -28,6 +33,7 @@ public actor Broker {
     static let brokenCooldown: TimeInterval = 600
     static let slowTransition: TimeInterval = 60
     static let restoreListingAttempts: Int = 3
+    static let rebuildSettleSeconds: Int = 20
 
     private var config: Config
     private let backend: any DeviceBackend
@@ -55,6 +61,9 @@ public actor Broker {
     private var shutdownTasks: [String: Task<Void, Never>] = [:]
     private var prepareTasks: [String: Task<Void, Never>] = [:]
     private var prepareConns: [UUID: String] = [:]
+    private var snapshotIssues: [String: SnapshotIssue] = [:]
+    /// AVDs rebuilt by berth whose new snapshot has not loaded yet: a second refusal is a failure, not another rebuild.
+    private var unverifiedRebuilds: Set<String> = []
     private var generationCounter = 0
     private var adbRestartDetector: AdbRestartDetector = .init()
     private var adbRestartedAt: Date?
@@ -123,6 +132,9 @@ public actor Broker {
         }
         waiters.append(Waiter(id: Self.shortID(), conn: conn, request: request, enqueuedAt: now(), sink: sink))
         if platform == .android, let notice = adbNotice() { sink.yield(.ok(notice)) }
+        for issue in snapshotIssues.values.sorted(by: { $0.avd < $1.avd }) where candidateModels(for: request).contains(issue.avd) {
+            sink.yield(.ok(issue.notice))
+        }
         schedule()
     }
 
@@ -158,23 +170,27 @@ public actor Broker {
             sink.yield(.failure("no free emulator port"))
             return
         }
-        for instance in instances { beginStop(instance.serial, reason: "preparing \(avd)") }
+        startPrepare(avd, with: preparer, serial: serial, settle: request.settle, client: .init(conn: conn, sink: sink))
+        schedule()
+    }
+
+    /// Stops every instance of `avd`, then prepares it on `serial`; a nil `client` is berth rebuilding a stale snapshot.
+    private func startPrepare(_ avd: String, with preparer: any AVDPreparing, serial: String, settle: Int, client: PrepareClient?) {
+        for instance in slots.values where instance.model == avd { beginStop(instance.serial, reason: "preparing \(avd)") }
         let generation: Int = nextGeneration()
         slots[serial] = Slot(serial: serial, model: avd, pid: nil, state: .preparing, stateSince: now(), generation: generation)
-        prepareConns[conn] = serial
+        if let client { prepareConns[client.conn] = serial }
         Log.info("\(serial): preparing \(avd)")
-        let settle: Int = request.settle
         prepareTasks[serial] = Task {
             var outcome: PrepareOutcome = .saved
             do {
                 try await self.waitForStops(of: avd)
-                try await preparer.prepare(avd: avd, serial: serial, settle: settle) { sink.yield(.progress($0)) }
+                try await preparer.prepare(avd: avd, serial: serial, settle: settle) { client?.sink.yield(.progress($0)) }
             } catch {
                 outcome = Task.isCancelled ? .cancelled : .failed("\(error)")
             }
-            self.prepareFinished(serial: serial, generation: generation, avd: avd, conn: conn, sink: sink, outcome: outcome)
+            self.prepareFinished(serial: serial, generation: generation, avd: avd, client: client, outcome: outcome)
         }
-        schedule()
     }
 
     public func acknowledge(lease: String, conn: UUID) {
@@ -260,7 +276,8 @@ public actor Broker {
             generatedAt: generatedAt,
             adbRestartedAt: AdbInstability.isUnstable(restartedAt: adbRestartedAt, now: generatedAt) ? adbRestartedAt : nil,
             devices: devices,
-            iosDevices: iosDevices
+            iosDevices: iosDevices,
+            snapshotIssues: snapshotIssues.values.sorted { $0.avd < $1.avd }
         )
     }
 
@@ -428,6 +445,7 @@ public actor Broker {
 
     private func schedule() {
         grantFreeSlots()
+        rebuildStaleSnapshots()
         provisionForWaiters()
         publishPositions()
         changed()
@@ -556,6 +574,7 @@ public actor Broker {
 
     private func hasInstanceRoom(_ model: String) -> Bool {
         let limit = config.entry(for: model)?.maxInstances ?? 1
+        if snapshotIssues[model]?.status == .rebuilding { return false }
         if slots.values.contains(where: { $0.model == model && $0.state == .preparing }) { return false }
         return slots.values.filter { $0.model == model }.count < limit
     }
@@ -642,6 +661,7 @@ public actor Broker {
         Log.info("\(serial): ready")
         slots[serial]?.state = .free
         slots[serial]?.stateSince = now()
+        checkSnapshot(of: serial, model: model)
         schedule()
     }
 
@@ -660,6 +680,11 @@ public actor Broker {
 
     private func beginReset(_ serial: String) {
         guard let slot = slots[serial] else { return }
+        if preparer != nil, snapshotIssues[slot.model]?.status == .stale {
+            beginStop(serial, reason: "stale snapshot")
+            schedule()
+            return
+        }
         slots[serial]?.state = .resetting
         slots[serial]?.stateSince = now()
         slots[serial]?.lease = nil
@@ -689,6 +714,7 @@ public actor Broker {
         slots[serial]?.pid = pid
         slots[serial]?.state = .free
         slots[serial]?.stateSince = now()
+        checkSnapshot(of: serial, model: model)
         schedule()
     }
 
@@ -735,17 +761,24 @@ public actor Broker {
         try Task.checkCancellation()
     }
 
-    private func prepareFinished(serial: String, generation: Int, avd: String, conn: UUID, sink: AsyncStream<Event>.Continuation, outcome: PrepareOutcome) {
+    private func prepareFinished(serial: String, generation: Int, avd: String, client: PrepareClient?, outcome: PrepareOutcome) {
         guard slots[serial]?.generation == generation else { return }
         slots[serial] = nil
         prepareTasks[serial] = nil
-        prepareConns[conn] = nil
+        guard let client else {
+            rebuildFinished(avd, outcome: outcome)
+            return
+        }
+        prepareConns[client.conn] = nil
         switch outcome {
         case .cancelled:
             Log.info("\(serial): prepare of \(avd) cancelled")
-            sink.yield(.failure("prepare of \(avd) cancelled"))
-        case let .failed(message): sink.yield(.failure(message))
-        case .saved: sink.yield(joinPool(avd))
+            client.sink.yield(.failure("prepare of \(avd) cancelled"))
+        case let .failed(message): client.sink.yield(.failure(message))
+        case .saved:
+            snapshotIssues[avd] = nil
+            unverifiedRebuilds.remove(avd)
+            client.sink.yield(joinPool(avd))
         }
         schedule()
     }
@@ -769,6 +802,103 @@ public actor Broker {
         slots[serial] = nil
         Log.info("\(serial): stopped")
         schedule()
+    }
+
+    // endregion
+
+    // region Stale snapshots
+
+    /// The emulator cold boots without an error when it refuses its snapshot, so every boot and reset is checked.
+    private func checkSnapshot(of serial: String, model: String) {
+        switch backend.snapshotLoad(serial: serial) {
+        case .loaded:
+            unverifiedRebuilds.remove(model)
+            guard snapshotIssues.removeValue(forKey: model) != nil else { return }
+            Log.info("\(model): snapshot loads again")
+        case .refused:
+            if unverifiedRebuilds.remove(model) != nil {
+                setSnapshotIssue(model, .failed, reason: "the new snapshot does not load either, see \(Paths.logs.appending(path: "\(serial).log").path)")
+            } else if snapshotIssues[model] == nil {
+                setSnapshotIssue(model, .stale)
+            }
+        case nil: break
+        }
+    }
+
+    private func setSnapshotIssue(_ avd: String, _ status: SnapshotIssue.Status, reason: String? = nil) {
+        let issue: SnapshotIssue = .init(avd: avd, status: status, reason: reason)
+        snapshotIssues[avd] = issue
+        Log.info(issue.notice)
+        for waiter in waiters where candidateModels(for: waiter.request).contains(avd) { waiter.sink.yield(.ok(issue.notice)) }
+    }
+
+    private func rebuildStaleSnapshots() {
+        guard preparer != nil else { return }
+        for avd in snapshotIssues.values.filter({ $0.status == .stale }).map(\.avd).sorted() where canRebuild(avd) {
+            setSnapshotIssue(avd, .rebuilding)
+            Task { await self.rebuild(avd) }
+        }
+    }
+
+    /// Never while an instance is in use, nor while a claim this AVD cannot serve waits for the room.
+    private func canRebuild(_ avd: String) -> Bool {
+        hasOnlyIdleInstances(avd) && waiters.allSatisfy { candidateModels(for: $0.request).contains(avd) }
+    }
+
+    private func hasOnlyIdleInstances(_ avd: String) -> Bool {
+        slots.values.allSatisfy { $0.model != avd || $0.state == .free || $0.state == .stopping }
+    }
+
+    private func rebuild(_ avd: String) async {
+        guard let preparer else { return }
+        let live: Set<String> = (await backend.liveSerials() ?? []).union(await preparer.liveSerials())
+        for serial in live.sorted() where slots[serial] == nil {
+            if await preparer.avdName(serial: serial) == avd {
+                rebuildFinished(avd, outcome: .failed("\(avd) is already running as \(serial), close it first"))
+                return
+            }
+        }
+        guard snapshotIssues[avd]?.status == .rebuilding else { return }
+        guard hasOnlyIdleInstances(avd) else {
+            setSnapshotIssue(avd, .stale)
+            schedule()
+            return
+        }
+        guard let serial = backend.nextSerial(model: avd, taken: Set(slots.keys).union(externalSerials).union(live)) else {
+            rebuildFinished(avd, outcome: .failed("no free emulator port"))
+            return
+        }
+        startPrepare(avd, with: preparer, serial: serial, settle: Self.rebuildSettleSeconds, client: nil)
+        schedule()
+    }
+
+    private func rebuildFinished(_ avd: String, outcome: PrepareOutcome) {
+        switch outcome {
+        case .cancelled: setSnapshotIssue(avd, .failed, reason: "cancelled")
+        case let .failed(message):
+            let line: String = message.split(whereSeparator: \.isNewline).joined(separator: " ")
+            setSnapshotIssue(avd, .failed, reason: "\(line), see \(Paths.logs.appending(path: "prepare-\(avd).log").path)")
+        case .saved:
+            Log.info("\(avd): stale snapshot rebuilt")
+            snapshotIssues[avd] = nil
+            unverifiedRebuilds.insert(avd)
+        }
+        schedule()
+        guard unverifiedRebuilds.contains(avd) else { return }
+        verifyRebuild(avd)
+    }
+
+    /// Boots the AVD once so a snapshot that still does not load is reported now, not at the next claim.
+    private func verifyRebuild(_ avd: String) {
+        guard
+            waiters.isEmpty,
+            slots.count < config.maxRunning,
+            !slots.values.contains(where: { $0.model == avd }),
+            boot(avd, windowed: false) != nil
+        else {
+            return
+        }
+        changed()
     }
 
     // endregion

@@ -10,7 +10,8 @@ public enum BackendError: Error, CustomStringConvertible {
         switch self {
         case let .exited(serial): "\(serial): emulator process exited during boot"
         case let .bootTimeout(serial): "\(serial): boot timed out"
-        case let .command(command, output): "\(command) failed: \(output.trimmingCharacters(in: .whitespacesAndNewlines))"
+        case let .command(command, output):
+            [command + " failed", output.trimmingCharacters(in: .whitespacesAndNewlines)].filter { !$0.isEmpty }.joined(separator: ": ")
         }
     }
 }
@@ -42,6 +43,10 @@ public final class AndroidBackend: DeviceBackend {
             .first { !taken.contains($0) }
     }
 
+    static func log(of serial: String) -> URL {
+        Paths.logs.appending(path: "\(serial).log")
+    }
+
     static func launchArguments(model: String, port: Int, windowed: Bool, snapshot: String?) -> [String] {
         var arguments: [String] = ["-avd", model, "-port", String(port), "-read-only"]
         if !windowed { arguments.append("-no-window") }
@@ -57,7 +62,7 @@ public final class AndroidBackend: DeviceBackend {
             Log.info("\(model): no '\(snapshotName)' snapshot, cold booting (run `berth prepare \(model)` for fast resets)")
         }
         let arguments: [String] = Self.launchArguments(model: model, port: port, windowed: windowed, snapshot: hasSnapshot ? snapshotName : nil)
-        return try Spawn.detached(emulator, arguments, log: Paths.logs.appending(path: "\(serial).log"))
+        return try Spawn.detached(emulator, arguments, log: Self.log(of: serial))
     }
 
     public func waitReady(serial: String, pid: Int32?) async throws {
@@ -117,6 +122,10 @@ public final class AndroidBackend: DeviceBackend {
     public func avdName(serial: String) async -> String? {
         guard let result = try? await Shell.run(adb, ["-s", serial, "emu", "avd", "name"], timeout: .seconds(10)), result.succeeded else { return nil }
         return result.stdout.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    public func snapshotLoad(serial: String) -> SnapshotLoad? {
+        SnapshotLoad.read(log: Self.log(of: serial), snapshot: snapshotName)
     }
 
     public func hasCleanSnapshot(model: String) -> Bool {

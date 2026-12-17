@@ -16,6 +16,7 @@ struct StatusRenderer {
             style("berth", "1") + "  \(snapshot.summary)",
         ]
         if let notice = snapshot.adbNotice(now: now) { lines.append(style(notice, "33")) }
+        for issue in snapshot.snapshotIssues { lines.append(style(issue.notice, issue.status == .failed ? "31" : "33")) }
         lines += [
             "",
             style("EMULATORS", "1"),

@@ -79,4 +79,13 @@ struct StatusRendererTests {
         #expect(!headerLines(restartedAgo: nil).contains { $0.hasPrefix("adb unstable") })
         #expect(!headerLines(restartedAgo: 60).contains { $0.hasPrefix("adb unstable") })
     }
+
+    @Test
+    func `a failed snapshot rebuild shows the fix under the header`() {
+        let snapshot: StateSnapshot = .mock(snapshotIssues: [.mock(status: .failed, reason: "disk full")])
+
+        let lines: [String] = StatusRenderer(snapshot: snapshot, now: Self.now, colors: false).lines(selected: nil)
+
+        #expect(lines[1] == "Pixel_9: stale snapshot, rebuild failed (disk full); fix: run `berth prepare Pixel_9`")
+    }
 }
