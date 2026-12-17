@@ -96,4 +96,22 @@ struct ModelDecodingTests {
 
         #expect(decoded.iosDevices == snapshot.iosDevices)
     }
+
+    @Test
+    func `a snapshot saved before snapshotIssues existed decodes with none`() throws {
+        let json: String = #"{"slots":[],"queue":[],"maxRunning":2,"pool":[],"generatedAt":0}"#
+
+        let snapshot: StateSnapshot = try Wire.decoder().decode(StateSnapshot.self, from: Data(json.utf8))
+
+        #expect(snapshot.snapshotIssues.isEmpty)
+    }
+
+    @Test
+    func `snapshotIssues survive an encode decode round trip`() throws {
+        let issues: [SnapshotIssue] = [.mock(status: .failed, reason: "disk full")]
+
+        let data: Data = try Wire.encoder().encode(StateSnapshot.mock(snapshotIssues: issues))
+
+        #expect(try Wire.decoder().decode(StateSnapshot.self, from: data).snapshotIssues == issues)
+    }
 }

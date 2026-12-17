@@ -17,11 +17,14 @@ public protocol DeviceBackend: Sendable {
     /// Whether `pid` is an emulator process that started before `date`: a process that started later cannot be the one the pid was saved for.
     func isEmulatorProcess(_ pid: Int32, startedBefore date: Date) -> Bool
     func poolChanged(_ pool: [PoolEntry])
+    /// What the last boot of `serial` did with its clean snapshot; nil when it had none or the answer is unknown.
+    func snapshotLoad(serial: String) -> SnapshotLoad?
 }
 
 public extension DeviceBackend {
     func unavailableReason(model: String) -> String? { nil }
     func poolChanged(_ pool: [PoolEntry]) {}
+    func snapshotLoad(serial: String) -> SnapshotLoad? { nil }
     func isEmulatorProcess(_ pid: Int32, startedBefore date: Date) -> Bool { false }
     func avdName(serial: String) async -> String? { nil }
     func listing() async -> DeviceListing? { await liveSerials().map { DeviceListing(live: $0) } }

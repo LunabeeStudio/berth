@@ -74,6 +74,10 @@ public final class DeviceRouter: DeviceBackend {
         await backend(forSerial: serial).avdName(serial: serial)
     }
 
+    public func snapshotLoad(serial: String) -> SnapshotLoad? {
+        backend(forSerial: serial).snapshotLoad(serial: serial)
+    }
+
     public func isProcessAlive(_ pid: Int32) -> Bool {
         android.isProcessAlive(pid)
     }

@@ -63,4 +63,11 @@ struct MenuBarLabelTests {
     func `stable adb keeps the iphone symbol`() {
         #expect(MenuBarLabel.symbolName(for: Self.live([]), now: .init(timeIntervalSince1970: 0)) == "iphone")
     }
+
+    @Test(arguments: [(SnapshotIssue.Status.failed, "exclamationmark.triangle"), (.stale, "iphone"), (.rebuilding, "iphone")])
+    func `only a failed snapshot rebuild shows the warning symbol`(status: SnapshotIssue.Status, symbol: String) {
+        let state: StatusState = .live(.mock(snapshotIssues: [.mock(status: status)]))
+
+        #expect(MenuBarLabel.symbolName(for: state, now: .init(timeIntervalSince1970: 0)) == symbol)
+    }
 }

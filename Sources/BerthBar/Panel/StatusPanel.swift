@@ -50,6 +50,13 @@ struct StatusPanel: View {
         if let notice = snapshot.adbNotice(now: model.now) {
             Text(notice).font(.caption).foregroundStyle(.orange)
         }
+        ForEach(snapshot.snapshotIssues) { issue in
+            Text(issue.notice)
+                .font(.caption)
+                .foregroundStyle(issue.status == .failed ? .red : .orange)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+        }
         Text("Emulators").font(.subheadline.bold())
         if snapshot.slots.isEmpty {
             Text("none running").foregroundStyle(.secondary)

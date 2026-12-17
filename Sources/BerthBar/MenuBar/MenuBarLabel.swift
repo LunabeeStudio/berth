@@ -11,6 +11,7 @@ enum MenuBarLabel {
 
     static func symbolName(for state: StatusState, now: Date) -> String {
         guard case let .live(snapshot) = state else { return "iphone.slash" }
-        return snapshot.adbNotice(now: now) == nil ? "iphone" : "exclamationmark.triangle"
+        let needsAttention: Bool = snapshot.adbNotice(now: now) != nil || snapshot.snapshotIssues.contains { $0.status == .failed }
+        return needsAttention ? "exclamationmark.triangle" : "iphone"
     }
 }

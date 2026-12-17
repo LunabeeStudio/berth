@@ -35,6 +35,15 @@ Pool is live: `config` is `var`; prepare appends entry, `backend.poolChanged(poo
 - `restore()`: persisted `.preparing` → `.booting` → stopped, never adopted.
 - `SlotState` unknown raw value decodes `.booting` (future states safe for clients ≥ this one).
 
+## Stale snapshot rebuild
+SDK update (emulator or system image) → emulator refuses `berth-clean`, cold boots, no error. Seen: 511 silent refusals in one machine's logs. Refusal is persistent per emulator version, never intermittent → safe to auto rebuild.
+- Detect: after each successful boot/reset, `backend.snapshotLoad(serial:)` ([[android-backend]]). `.refused` → `snapshotIssues[avd]` `.stale`; `.loaded` → issue cleared; nil → no change.
+- `SnapshotIssue{avd, status: stale|rebuilding|failed, reason}` in `StateSnapshot.snapshotIssues` (in memory only, re-detected after daemon restart). `notice` = one text for all surfaces: `berth status`/`top` header, claim stderr (`.ok`), `daemon.log`, berth-bar panel; menu bar triangle only for `.failed`.
+- Claim that hit the stale boot keeps its device. Its release → `beginStop`, not reset (reset = cold boot for nothing).
+- `rebuildStaleSnapshots()` in `schedule()`, between grant and provision: all instances free/stopping, and no waiter the AVD cannot serve. Status `.rebuilding` set synchronously → `hasInstanceRoom` false, so no boot slips in during async checks. Then same `startPrepare` as `berth prepare`, `client: nil`.
+- After rebuild, no waiter + room → one verification boot. `unverifiedRebuilds`: refused again → `.failed`, never second rebuild (no loop).
+- `.failed` (save/boot error, AVD running outside berth, no port, cancelled by `stop`/`stop-all`) → no auto retry; manual `berth prepare` success or a boot that loads clears it. Resets go back to normal cold boot.
+
 ## Windowed slots (#19)
 Two notions. `Slot.windowed` = boot mode (window, kept for slot life). `Lease.manual` = lease granted to windowed claim from `berth-bar` (user's own). Both persisted, old `state.json` → false. `Slot.isManuallyLeased` = leased + manual.
 - Claim `windowed: true`: needs model, Android pool entry, else failure "windowed launch needs an Android pool AVD".

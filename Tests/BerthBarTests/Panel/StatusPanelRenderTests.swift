@@ -191,6 +191,16 @@ struct StatusPanelRenderTests {
         Self.expectPanelSized(try Self.render(state, named: "live-adb-unstable"))
     }
 
+    @Test(arguments: [(NSAppearance.Name.aqua, "live-snapshot-issues"), (.darkAqua, "live-snapshot-issues-dark")])
+    func `snapshot issues render in every appearance`(appearance: NSAppearance.Name, name: String) throws {
+        let issues: [SnapshotIssue] = [
+            .mock(avd: "OS6_95_API35", status: .rebuilding),
+            .mock(avd: "OS6_95_API36", status: .stale),
+            .mock(status: .failed, reason: "emulator-5554: boot timed out, see /Users/me/Library/Logs/berth/prepare-Pixel_9.log")
+        ]
+        Self.expectPanelSized(try Self.render(.live(.mock(generatedAt: Self.now, snapshotIssues: issues)), named: name, appearance: appearance))
+    }
+
     @Test
     func `live with a windowed emulator and android pool entries renders the panel`() throws {
         Self.expectPanelSized(try Self.render(Self.windowed(), named: "live-windowed"))

@@ -33,8 +33,11 @@ final class FakeBackend: DeviceBackend {
         var resetWindowed: [Bool] = []
         var shutdowns: [String] = []
         var launches: [Launch] = []
+        var snapshotLoad: SnapshotLoad?
     }
 
+    func setSnapshotLoad(_ load: SnapshotLoad?) { state.withLock { $0.snapshotLoad = load } }
+    func snapshotLoad(serial: String) -> SnapshotLoad? { state.withLock { $0.snapshotLoad } }
     func setLive(_ serials: Set<String>) { state.withLock { $0.live = serials } }
     func failBoot(_ model: String) { state.withLock { _ = $0.failingModels.insert(model) } }
     func markUnavailable(_ model: String, reason: String) { state.withLock { $0.unavailable[model] = reason } }

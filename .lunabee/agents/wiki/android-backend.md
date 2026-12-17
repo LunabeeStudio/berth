@@ -9,6 +9,7 @@
 - `-read-only` → same AVD runs N times; writes discarded on exit.
 - No `berth-clean` snapshot → `-no-snapshot` cold boot (slow, still clean).
 - Ready = `adb shell getprop sys.boot_completed == 1`, poll 2 s, timeout `bootTimeoutSeconds`. Snapshot boot ≈ 2–4 s measured.
+- Refused snapshot = exit 0, only log lines (`Snapshot file cannot be used, incompatible version.`, `Failed to load snapshot 'berth-clean'`), then cold boot. `SnapshotLoad` parses last boot of the log (after last `Android emulator version`, last 1 MB; log appended by every boot on port). Use → [[broker]] "Stale snapshot rebuild".
 - Launcher execs qemu (`qemu-system-aarch64-headless`) in same pid → pid = daemon child; `isProcessAlive` tries `waitpid(WNOHANG)` first (zombie), else `kill(0)`.
 - Logs: `<logs>/emulator-P.log`.
 
