@@ -190,6 +190,25 @@ struct BrokerStaleSnapshotTests {
     }
 
     @Test
+    func `a waiting iOS claim holds back neither the rebuild nor its check boot`() async throws {
+        let pool: [PoolEntry] = [PoolEntry(name: "Pixel", maxInstances: 1), PoolEntry(name: "iPhone 17", platform: .ios, maxInstances: 2)]
+        let preparer: FakePreparer = .init(avds: ["Pixel"])
+        let h: Harness = .init(maxRunning: 2, maxRunningIOS: 1, pool: pool, preparer: preparer)
+        h.backend.setSnapshotLoad(.refused)
+        let serial: String = try await Self.claimed(h, model: "Pixel")
+        h.backend.setSnapshotLoad(.loaded)
+        let ios: Client = await h.claim(platform: .ios)
+        try await eventually { ios.grant != nil }
+        let waiting: Client = await h.claim(platform: .ios)
+
+        _ = await h.broker.release(serial)
+        try await eventually { h.backend.launches.filter { $0.model == "Pixel" }.count == 2 }
+
+        #expect(preparer.calls.count == 1)
+        #expect(waiting.grant == nil)
+    }
+
+    @Test
     func `a snapshot that loads reports nothing`() async throws {
         let s: Setup = Self.setup()
         s.h.backend.setSnapshotLoad(.loaded)

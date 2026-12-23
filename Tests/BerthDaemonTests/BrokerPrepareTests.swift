@@ -222,4 +222,18 @@ struct BrokerPrepareTests {
         let states: [SlotState] = await s.h.slots().map(\.state)
         #expect(states.sorted { $0.rawValue < $1.rawValue } == [.leased, .preparing])
     }
+
+    @Test
+    func `a prepare over the limit stops no free device of another AVD`() async throws {
+        let s: Setup = try Self.setup(maxRunning: 1)
+        let first: Client = await s.h.claim(model: "Pixel")
+        try await eventually { first.grant != nil }
+        _ = await s.h.broker.release("emulator-5554")
+        try await eventually { await s.h.slots().first?.state == .free }
+        s.preparer.holdPrepares(true)
+
+        _ = await Self.prepare(s.h, avd: "Fresh")
+
+        #expect(await s.h.slots().map(\.state) == [.free, .preparing])
+    }
 }

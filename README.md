@@ -101,13 +101,15 @@ berth-bar &                                 # no Dock icon; Quit is in the panel
 
 Installed with `berth` (see Install). From a source checkout: `swift build -c release && .build/release/berth-bar &`.
 
+The header shows one count per platform of the pool, `Android 2/4 running`, with a stepper that changes its limit. The change applies at once, with no daemon restart, and is saved in `config.json` (`maxRunningAndroid`, `maxRunningIOS`). Raising a limit boots a device for a waiting claim. Lowering it stops free devices over the limit, oldest first. A leased device keeps running, and stops when it is released if its platform is still over the limit. Against a daemon older than these limits, the header shows one shared count and no stepper.
+
 The panel has a "Launch at login" checkbox. It writes `~/Library/LaunchAgents/com.berth.bar.plist` (label `com.berth.bar`), which keeps the path of the binary: toggle it off and on after moving `berth-bar`.
 
 `berth bar install` writes the same plist and also starts `berth-bar` now, replacing one already running from the same path (one from another path is left alone). `berth bar uninstall` stops it and removes the plist.
 
 Next to it, an "Auto update" checkbox writes `autoUpdate` in `config.json`. It is disabled (and shown checked) until the daemon has created that file, and while the file cannot be read.
 
-The "Launch emulator" menu lists the Android AVDs of the pool and shows only while the daemon runs. Choosing one takes a free windowed instance of that AVD, else boots a new one with a visible window, leased to you (label `you`). It is a normal claim: it waits in the queue when the pool is full, counts toward `maxRunning` and `maxInstances`, and no agent is ever given it. The lease never expires and is never reclaimed, even after `berth-bar` quits. `berth stop-all` leaves it running; `berth stop <serial>` stops it. A refused launch shows its reason under the menu. Android only.
+The "Launch emulator" menu lists the Android AVDs of the pool and shows only while the daemon runs. Choosing one takes a free windowed instance of that AVD, else boots a new one with a visible window, leased to you (label `you`). It is a normal claim: it waits in the queue when the pool is full, counts toward the Android limit and `maxInstances`, and no agent is ever given it. The lease never expires and is never reclaimed, even after `berth-bar` quits. `berth stop-all` leaves it running; `berth stop <serial>` stops it. A refused launch shows its reason under the menu. Android only.
 
 The emulator row shows a "Release" button instead of a remaining time. Release returns the emulator to the pool as free, still running with its window: any claim may take it as is, with no reset. When an agent releases it, it is reset by restart and the window comes back. A free windowed emulator is stopped by idle shutdown like any other. Closing its window stops it and berth notices.
 
@@ -129,7 +131,7 @@ It never starts the daemon: while the daemon is down the panel says so, and it r
   AVD wait meanwhile. If the rebuild fails, `berth status`, `berth top`, `berth claim` and `berth-bar` show the reason and
   the command to run, `berth prepare <AVD>`. berth does not retry on its own until that command succeeds or the daemon restarts.
 - **Queue**: strict FIFO, except a waiter for a busy AVD never blocks a waiter that can use a free one.
-  When the global limit is reached, an idle emulator of another AVD is stopped to make room.
+  When the limit of a platform is reached, an idle device of another model of that platform is stopped to make room.
 - **Abandoned leases**: the owner is the nearest non-shell ancestor of `berth claim` (for Claude Code: the `claude`
   process). The lease is reclaimed when that process exits, when the TTL expires, or when the claiming client
   disconnects before receiving its grant. A waiting claim leaves the queue when its client disconnects.
@@ -138,7 +140,7 @@ It never starts the daemon: while the daemon is down the panel says so, and it r
   At daemon start berth creates the missing `berth-<simulator>-<k>` devices with `xcrun simctl create` and only ever
   boots, erases or shuts down devices named `berth-…`; your own simulators are never touched. Every lease starts from
   `simctl erase` + a headless `simctl boot`, and a release does the same again. The serial is the device UDID:
-  `berth run --ios -- sh -c 'xcodebuild -destination "id=$SIMULATOR_UDID" test'`. Simulators share the queue and `maxRunning` with emulators;
+  `berth run --ios -- sh -c 'xcodebuild -destination "id=$SIMULATOR_UDID" test'`. Simulators share the queue with emulators, but have their own limit, `maxRunningIOS`;
   `berth claim` without `--ios` never returns one, and `berth prepare` is Android-only.
 
 ## Config
@@ -148,7 +150,8 @@ It never starts the daemon: while the daemon is down the panel says so, and it r
 ```json
 {
   "sdkRoot": "/Users/me/Library/Android/sdk",
-  "maxRunning": 4,
+  "maxRunningAndroid": 4,
+  "maxRunningIOS": 4,
   "idleShutdownSeconds": 900,
   "defaultTTLSeconds": 3600,
   "bootTimeoutSeconds": 300,
@@ -160,6 +163,11 @@ It never starts the daemon: while the daemon is down the panel says so, and it r
   ]
 }
 ```
+
+`maxRunningAndroid` and `maxRunningIOS` are how many emulators and simulators run at once. A missing one takes the value of
+`maxRunning`, the older limit shared by both, else 4: a pool with both platforms and only `maxRunning: 4` can run 4 emulators
+and 4 simulators. `maxInstances` still limits each pool entry. Change the limits from the `berth-bar` panel, or edit the file and
+run `berth daemon stop`: the daemon reads it again at its next start.
 
 ## Updates
 

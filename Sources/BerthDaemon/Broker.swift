@@ -209,6 +209,7 @@ public actor Broker {
             slots[slot.serial]?.stateSince = now()
             slots[slot.serial]?.lease = nil
             schedule()
+            guard slots[slot.serial]?.state != .stopping else { return .ok("released \(slot.serial); it stops, there is no room left for it") }
             return .ok("released \(slot.serial); it stays running, free for the next claim")
         }
         beginReset(slot.serial)
@@ -237,6 +238,20 @@ public actor Broker {
         for serial in serials { beginStop(serial, reason: "stop-all") }
         changed()
         return .ok(serials.isEmpty ? "nothing running" : "stopping \(serials.joined(separator: ", "))")
+    }
+
+    /// Saved before it is applied, so a restart never brings back another limit than the one in use.
+    public func setLimit(_ limit: Int, for platform: Platform) -> Event {
+        guard limit >= RunningLimits.minimum else { return .failure("the \(platform.displayName) limit must be at least \(RunningLimits.minimum)") }
+        do {
+            try Config.setLimit(limit, for: platform, at: configURL)
+        } catch {
+            return .failure("cannot save the limit in \(configURL.path): \(error.localizedDescription)")
+        }
+        config.limits[platform] = limit
+        Log.info("\(platform.displayName) limit set to \(limit)")
+        schedule()
+        return .ok("\(platform.displayName) limit set to \(limit)")
     }
 
     public func watch(conn: UUID, sink: AsyncStream<Event>.Continuation) {
@@ -271,7 +286,8 @@ public actor Broker {
             queue: waiters.map {
                 WaiterInfo(id: $0.id, owner: $0.request.owner, label: $0.request.label, model: $0.request.model, enqueuedAt: $0.enqueuedAt)
             },
-            maxRunning: config.maxRunning,
+            maxRunning: config.limits.total,
+            limits: config.limits,
             pool: config.pool,
             generatedAt: generatedAt,
             adbRestartedAt: AdbInstability.isUnstable(restartedAt: adbRestartedAt, now: generatedAt) ? adbRestartedAt : nil,
@@ -444,11 +460,36 @@ public actor Broker {
     }
 
     private func schedule() {
+        stopFreeSlotsOverLimit()
         grantFreeSlots()
         rebuildStaleSnapshots()
         provisionForWaiters()
         publishPositions()
         changed()
+    }
+
+    /// Before any grant: a device freed over the limit must not go to the next waiter, or the count would never come down.
+    private func stopFreeSlotsOverLimit() {
+        for platform in Platform.allCases {
+            let free: [Slot] = slots(on: platform).filter { $0.state == .free }.sorted { $0.stateSince < $1.stateSince }
+            for slot in free.prefix(excess(on: platform)) {
+                beginStop(slot.serial, reason: "over the \(platform.displayName) limit of \(config.limits[platform])")
+            }
+        }
+    }
+
+    /// Devices to stop before the platform is back within its limit. A prepare runs over the limit on purpose, so it does not count.
+    private func excess(on platform: Platform) -> Int {
+        let staying: Int = slots(on: platform).count { $0.state != .stopping && $0.state != .preparing }
+        return max(staying - config.limits[platform], 0)
+    }
+
+    private func slots(on platform: Platform) -> [Slot] {
+        slots.values.filter { config.platform(of: $0.model) == platform }
+    }
+
+    private func hasRoom(on platform: Platform) -> Bool {
+        slots(on: platform).count < config.limits[platform]
     }
 
     private func grantFreeSlots() {
@@ -462,13 +503,13 @@ public actor Broker {
         }
     }
 
-    /// Each waiter takes one waitable upcoming (booting/resetting) slot, else a new boot, else keeps waiting on a slow one, else evicts an idle slot of another model.
+    /// Each waiter takes one waitable upcoming (booting/resetting) slot, else a new boot, else keeps waiting on a slow one, else evicts an idle slot of another model of its platform.
     /// A slot slow for 60 s has at most one replacement booting at a time; the replacement is not slow while the slot it replaces is still in transition.
     private func provisionForWaiters() {
         let current: Date = now()
         pruneReplacementMarks()
         var upcoming: [Slot] = slots.values.filter { $0.state == .booting || $0.state == .resetting }
-        var pendingStops = slots.values.filter { $0.state == .stopping }.count
+        var pendingStops: [Platform: Int] = slots.values.filter { $0.state == .stopping }.reduce(into: [:]) { $0[config.platform(of: $1.model), default: 0] += 1 }
         var stoppingByModel: [String: Int] = slots.values.filter { $0.state == .stopping }.reduce(into: [:]) { $0[$1.model, default: 0] += 1 }
 
         func takeUpcoming(for request: ClaimRequest, where predicate: (Slot) -> Bool = { _ in true }) -> Bool {
@@ -480,7 +521,8 @@ public actor Broker {
         for waiter in waiters {
             if takeUpcoming(for: waiter.request, where: { !isSlow($0, at: current) }) { continue }
             let candidates = candidateModels(for: waiter.request)
-            if slots.count < config.maxRunning, let model = candidates.first(where: hasInstanceRoom) {
+            let platform: Platform = waiter.request.resolvedPlatform
+            if hasRoom(on: platform), let model = candidates.first(where: hasInstanceRoom) {
                 let matching: [Slot] = upcoming.filter { matches($0, waiter.request) }
                 let unreplaced: Slot? = matching.first { !hasLiveReplacement($0) }
                 if unreplaced != nil || matching.isEmpty, let serial = boot(model, windowed: waiter.request.isWindowed) {
@@ -492,14 +534,14 @@ public actor Broker {
             }
             if takeUpcoming(for: waiter.request) { continue }
             if !candidates.contains(where: hasInstanceRoom) {
-                if waiter.request.isWindowed { freeInstance(of: waiter.request, pendingStops: &pendingStops, stoppingByModel: &stoppingByModel) }
+                if waiter.request.isWindowed { freeInstance(of: waiter.request, pendingStops: &pendingStops[platform, default: 0], stoppingByModel: &stoppingByModel) }
                 continue
             }
-            if pendingStops > 0 {
-                pendingStops -= 1
+            if pendingStops[platform, default: 0] > 0 {
+                pendingStops[platform, default: 0] -= 1
                 continue
             }
-            if let victim = slots.values.filter({ $0.state == .free }).min(by: { $0.stateSince < $1.stateSince }) {
+            if let victim = slots(on: platform).filter({ $0.state == .free }).min(by: { $0.stateSince < $1.stateSince }) {
                 beginStop(victim.serial, reason: "evicted to boot a different model")
             }
         }
@@ -685,6 +727,12 @@ public actor Broker {
             schedule()
             return
         }
+        let platform: Platform = config.platform(of: slot.model)
+        if excess(on: platform) > 0 {
+            beginStop(serial, reason: "over the \(platform.displayName) limit of \(config.limits[platform])")
+            schedule()
+            return
+        }
         slots[serial]?.state = .resetting
         slots[serial]?.stateSince = now()
         slots[serial]?.lease = nil
@@ -840,9 +888,9 @@ public actor Broker {
         }
     }
 
-    /// Never while an instance is in use, nor while a claim this AVD cannot serve waits for the room.
+    /// Never while an instance is in use, nor while an Android claim this AVD cannot serve waits for the room.
     private func canRebuild(_ avd: String) -> Bool {
-        hasOnlyIdleInstances(avd) && waiters.allSatisfy { candidateModels(for: $0.request).contains(avd) }
+        hasOnlyIdleInstances(avd) && waiters.allSatisfy { $0.request.resolvedPlatform != .android || candidateModels(for: $0.request).contains(avd) }
     }
 
     private func hasOnlyIdleInstances(_ avd: String) -> Bool {
@@ -891,8 +939,8 @@ public actor Broker {
     /// Boots the AVD once so a snapshot that still does not load is reported now, not at the next claim.
     private func verifyRebuild(_ avd: String) {
         guard
-            waiters.isEmpty,
-            slots.count < config.maxRunning,
+            !waiters.contains(where: { $0.request.resolvedPlatform == .android }),
+            hasRoom(on: .android),
             !slots.values.contains(where: { $0.model == avd }),
             boot(avd, windowed: false) != nil
         else {

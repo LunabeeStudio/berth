@@ -114,7 +114,8 @@ struct StatusPanelRenderTests {
         pairWindow: PairWindowController = .init(),
         adbRestart: AdbRestartAction = .init(server: FakeAdbServer()),
         avdList: AVDList = .init(load: { [] }),
-        autoUpdate: AutoUpdateSetting? = nil
+        autoUpdate: AutoUpdateSetting? = nil,
+        limitActions: RunningLimitActions = .init(actions: StubActions(failure: nil))
     ) throws -> NSBitmapImageRep {
         let model: StatusModel = .init(state: state, now: now)
         let login: LaunchAtLogin = .init(
@@ -123,7 +124,7 @@ struct StatusPanelRenderTests {
             environment: [:]
         )
         let setting: AutoUpdateSetting = try autoUpdate ?? Self.setting(autoUpdate: true)
-        let host: NSHostingView<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: login, autoUpdate: setting, launcher: .init(), wifiActions: wifiActions, clipboardActions: clipboardActions, screenshotActions: screenshotActions, pairWindow: pairWindow, adbRestart: adbRestart, avdList: avdList, mirror: mirror))
+        let host: NSHostingView<StatusPanel> = .init(rootView: StatusPanel(model: model, launchAtLogin: login, autoUpdate: setting, limitActions: limitActions, launcher: .init(), wifiActions: wifiActions, clipboardActions: clipboardActions, screenshotActions: screenshotActions, pairWindow: pairWindow, adbRestart: adbRestart, avdList: avdList, mirror: mirror))
         host.appearance = NSAppearance(named: appearance)
         host.frame = NSRect(origin: .zero, size: host.fittingSize)
         host.layoutSubtreeIfNeeded()
@@ -360,5 +361,31 @@ struct StatusPanelRenderTests {
 
         Self.expectPanelSized(try Self.render(.live(.mock(generatedAt: Self.now)), named: "live-adb-restart-caption", adbRestart: adbRestart))
         #expect(adbRestart.caption == "adb restart timed out")
+    }
+
+    private static func limited(limits: RunningLimits?) -> StatusState {
+        let emulator: Slot = .mock(serial: "emulator-5554", model: "Pixel_9")
+        let simulator: Slot = .mock(serial: "UDID-1", model: "iPhone 17")
+        let pool: [PoolEntry] = [.init(name: "Pixel_9", maxInstances: 2), .init(name: "iPhone 17", platform: .ios, maxInstances: 2)]
+        return .live(.mock(slots: [emulator, simulator], maxRunning: 5, limits: limits, pool: pool, generatedAt: now))
+    }
+
+    @Test(arguments: [(NSAppearance.Name.aqua, "live-limits"), (.darkAqua, "live-limits-dark")])
+    func `running limits render in every appearance`(appearance: NSAppearance.Name, name: String) throws {
+        Self.expectPanelSized(try Self.render(Self.limited(limits: .init(android: 4, ios: 1)), named: name, appearance: appearance))
+    }
+
+    @Test
+    func `an older daemon renders the shared count without steppers`() throws {
+        Self.expectPanelSized(try Self.render(Self.limited(limits: nil), named: "live-limits-old-daemon"))
+    }
+
+    @Test
+    func `a refused limit renders its reason`() async throws {
+        let limitActions: RunningLimitActions = .init(actions: StubActions(failure: "cannot save the limit"))
+        await limitActions.set(5, for: .android).value
+
+        Self.expectPanelSized(try Self.render(Self.limited(limits: .init()), named: "live-limits-error", limitActions: limitActions))
+        #expect(limitActions.caption == "cannot save the limit")
     }
 }

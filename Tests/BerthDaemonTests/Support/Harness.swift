@@ -11,12 +11,12 @@ struct Harness {
     let adbPid: AdbPidBox = .init()
     let broker: Broker
 
-    init(maxRunning: Int = 2, pool: [PoolEntry] = [PoolEntry(name: "Pixel", maxInstances: 2)], idle: Int = 900, store: StateStore? = nil, preparer: FakePreparer? = nil, iosDevices: (any IOSDeviceSource)? = nil, configURL: URL = FileManager.default.temporaryDirectory.appending(path: "berth-harness-\(UUID().uuidString).json")) {
+    init(maxRunning: Int = 2, maxRunningIOS: Int? = nil, pool: [PoolEntry] = [PoolEntry(name: "Pixel", maxInstances: 2)], idle: Int = 900, store: StateStore? = nil, preparer: FakePreparer? = nil, iosDevices: (any IOSDeviceSource)? = nil, configURL: URL = FileManager.default.temporaryDirectory.appending(path: "berth-harness-\(UUID().uuidString).json")) {
         let clock = clock
         let owners = owners
         let adbPid: AdbPidBox = adbPid
         broker = Broker(
-            config: Config(maxRunning: maxRunning, idleShutdownSeconds: idle, defaultTTLSeconds: 3600, pool: pool),
+            config: Config(limits: .init(android: maxRunning, ios: maxRunningIOS ?? maxRunning), idleShutdownSeconds: idle, defaultTTLSeconds: 3600, pool: pool),
             backend: backend,
             preparer: preparer,
             configURL: configURL,

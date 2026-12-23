@@ -40,6 +40,7 @@ public enum Request: Codable, Sendable {
     case renew(target: String, ttl: Int?)
     case stop(target: String)
     case stopAll
+    case setLimit(platform: Platform, limit: Int)
     case status
     case watch
     case shutdown

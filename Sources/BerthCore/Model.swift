@@ -124,7 +124,10 @@ public struct WaiterInfo: Codable, Sendable, Identifiable {
 public struct StateSnapshot: Codable, Sendable {
     public var slots: [Slot]
     public var queue: [WaiterInfo]
+    /// Sum of `limits`, for clients older than them.
     public var maxRunning: Int
+    /// Nil from a daemon older than per-platform limits.
+    public var limits: RunningLimits?
     public var pool: [PoolEntry]
     public var generatedAt: Date
     public var adbRestartedAt: Date?
@@ -136,6 +139,7 @@ public struct StateSnapshot: Codable, Sendable {
         slots: [Slot],
         queue: [WaiterInfo],
         maxRunning: Int,
+        limits: RunningLimits? = nil,
         pool: [PoolEntry],
         generatedAt: Date,
         adbRestartedAt: Date? = nil,
@@ -146,6 +150,7 @@ public struct StateSnapshot: Codable, Sendable {
         self.slots = slots
         self.queue = queue
         self.maxRunning = maxRunning
+        self.limits = limits
         self.pool = pool
         self.generatedAt = generatedAt
         self.adbRestartedAt = adbRestartedAt
@@ -159,6 +164,7 @@ public struct StateSnapshot: Codable, Sendable {
         slots = try container.decode([Slot].self, forKey: .slots)
         queue = try container.decode([WaiterInfo].self, forKey: .queue)
         maxRunning = try container.decode(Int.self, forKey: .maxRunning)
+        limits = try container.decodeIfPresent(RunningLimits.self, forKey: .limits)
         pool = try container.decode([PoolEntry].self, forKey: .pool)
         generatedAt = try container.decode(Date.self, forKey: .generatedAt)
         adbRestartedAt = try container.decodeIfPresent(Date.self, forKey: .adbRestartedAt)
@@ -241,6 +247,7 @@ extension StateSnapshot {
         slots: [Slot] = [],
         queue: [WaiterInfo] = [],
         maxRunning: Int = 3,
+        limits: RunningLimits? = .init(android: 3, ios: 3),
         pool: [PoolEntry] = [],
         generatedAt: Date = .init(timeIntervalSince1970: 0),
         adbRestartedAt: Date? = nil,
@@ -252,6 +259,7 @@ extension StateSnapshot {
             slots: slots,
             queue: queue,
             maxRunning: maxRunning,
+            limits: limits,
             pool: pool,
             generatedAt: generatedAt,
             adbRestartedAt: adbRestartedAt,
