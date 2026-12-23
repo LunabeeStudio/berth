@@ -98,6 +98,8 @@ struct Server {
             sink.yield(await broker.stop(target))
         case .stopAll:
             sink.yield(await broker.stopAll())
+        case let .setLimit(platform, limit):
+            sink.yield(await broker.setLimit(limit, for: platform))
         case .status:
             sink.yield(.state(await broker.snapshot()))
         case .watch:

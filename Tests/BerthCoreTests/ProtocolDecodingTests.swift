@@ -40,4 +40,16 @@ struct ProtocolDecodingTests {
         }
         #expect(line == "settling")
     }
+
+    @Test
+    func `set limit request survives an encode decode round trip`() throws {
+        let data: Data = try Wire.encoder().encode(Request.setLimit(platform: .ios, limit: 3))
+
+        guard case let .setLimit(platform, limit) = try Wire.decoder().decode(Request.self, from: data) else {
+            Issue.record("expected setLimit")
+            return
+        }
+        #expect(platform == .ios)
+        #expect(limit == 3)
+    }
 }

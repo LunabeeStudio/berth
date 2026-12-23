@@ -22,7 +22,7 @@ struct ConfigTests {
     func `legacy avd-only config decodes unchanged`() throws {
         let json = #"{"maxRunning": 3, "pool": [{"avd": "Pixel_9", "maxInstances": 1}]}"#
         let config = try JSONDecoder().decode(Config.self, from: Data(json.utf8))
-        #expect(config.maxRunning == 3)
+        #expect(config.limits == .init(android: 3, ios: 3))
         #expect(config.pool.map(\.platform) == [.android])
         #expect(config.entry(for: "Pixel_9")?.maxInstances == 1)
     }
@@ -62,7 +62,7 @@ struct ConfigTests {
         #expect(try Config.load(from: url) == nil)
 
         try Data(#"{"maxRunning": 7}"#.utf8).write(to: url)
-        #expect(try Config.load(from: url)?.maxRunning == 7)
+        #expect(try Config.load(from: url)?.limits == .init(android: 7, ios: 7))
     }
 
     @Test
@@ -87,7 +87,7 @@ struct ConfigTests {
     func `save writes sorted pretty JSON that loads back`() throws {
         let url: URL = Self.temporaryURL()
         defer { try? FileManager.default.removeItem(at: url) }
-        let config: Config = .init(maxRunning: 5, autoUpdate: false, pool: [PoolEntry(name: "Pixel_9", maxInstances: 2)])
+        let config: Config = .init(limits: .init(android: 5, ios: 2), autoUpdate: false, pool: [PoolEntry(name: "Pixel_9", maxInstances: 2)])
 
         try config.save(to: url)
 
@@ -97,7 +97,7 @@ struct ConfigTests {
         let maxRunningIndex: Range<String.Index> = try #require(text.range(of: "maxRunning"))
         #expect(autoUpdateIndex.lowerBound < maxRunningIndex.lowerBound)
         let loaded: Config = try #require(try Config.load(from: url))
-        #expect(loaded.maxRunning == 5)
+        #expect(loaded.limits == .init(android: 5, ios: 2))
         #expect(!loaded.autoUpdate)
         #expect(loaded.pool == config.pool)
     }
@@ -177,7 +177,7 @@ struct ConfigTests {
 
         #expect(added)
         let config: Config = try #require(try Config.load(from: url))
-        #expect(config.maxRunning == 7)
+        #expect(config.limits == .init(android: 7, ios: 7))
         #expect(config.pool == [.init(name: "Old", maxInstances: 1), .init(name: "Pixel_9", maxInstances: 2)])
         let object: [String: Any] = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         #expect(object["extra"] as? String == "kept")
@@ -205,5 +205,29 @@ struct ConfigTests {
 
         #expect(!added)
         #expect(try Data(contentsOf: url) == Data(json.utf8))
+    }
+
+    @Test(arguments: [
+        ("{}", RunningLimits(android: 4, ios: 4)),
+        (#"{"maxRunning": 3}"#, .init(android: 3, ios: 3)),
+        (#"{"maxRunning": 3, "maxRunningIOS": 1}"#, .init(android: 3, ios: 1)),
+        (#"{"maxRunningAndroid": 6}"#, .init(android: 6, ios: 4))
+    ])
+    func `a platform limit falls back to the shared one, then to 4`(json: String, expected: RunningLimits) throws {
+        #expect(try JSONDecoder().decode(Config.self, from: Data(json.utf8)).limits == expected)
+    }
+
+    @Test
+    func `setLimit writes one platform key and keeps every other key`() throws {
+        let url: URL = Self.temporaryURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data(#"{"future": {"a": [1, 2]}, "maxRunning": 3}"#.utf8).write(to: url)
+
+        try Config.setLimit(6, for: .ios, at: url)
+
+        let object: [String: Any] = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        let expected: [String: Any] = ["future": ["a": [1, 2]], "maxRunning": 3, "maxRunningIOS": 6]
+        #expect(NSDictionary(dictionary: object).isEqual(to: expected))
+        #expect(try Config.load(from: url)?.limits == .init(android: 3, ios: 6))
     }
 }

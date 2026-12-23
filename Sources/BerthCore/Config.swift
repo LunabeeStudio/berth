@@ -39,8 +39,14 @@ public struct PoolEntry: Codable, Sendable, Hashable {
 }
 
 public struct Config: Codable, Sendable {
+    /// One limit shared by both platforms, written before each had its own. Still read when a platform key is absent.
+    private enum LegacyKeys: String, CodingKey {
+        case maxRunning
+    }
+
     public var sdkRoot: String?
-    public var maxRunning: Int
+    public var maxRunningAndroid: Int
+    public var maxRunningIOS: Int
     public var idleShutdownSeconds: Int
     public var defaultTTLSeconds: Int
     public var bootTimeoutSeconds: Int
@@ -51,7 +57,7 @@ public struct Config: Codable, Sendable {
 
     public init(
         sdkRoot: String? = nil,
-        maxRunning: Int = 4,
+        limits: RunningLimits = .init(),
         idleShutdownSeconds: Int = 900,
         defaultTTLSeconds: Int = 3600,
         bootTimeoutSeconds: Int = 300,
@@ -61,7 +67,8 @@ public struct Config: Codable, Sendable {
         pool: [PoolEntry] = []
     ) {
         self.sdkRoot = sdkRoot
-        self.maxRunning = maxRunning
+        maxRunningAndroid = limits.android
+        maxRunningIOS = limits.ios
         self.idleShutdownSeconds = idleShutdownSeconds
         self.defaultTTLSeconds = defaultTTLSeconds
         self.bootTimeoutSeconds = bootTimeoutSeconds
@@ -75,7 +82,9 @@ public struct Config: Codable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let defaults = Config()
         sdkRoot = try c.decodeIfPresent(String.self, forKey: .sdkRoot)
-        maxRunning = try c.decodeIfPresent(Int.self, forKey: .maxRunning) ?? defaults.maxRunning
+        let shared: Int? = try decoder.container(keyedBy: LegacyKeys.self).decodeIfPresent(Int.self, forKey: .maxRunning)
+        maxRunningAndroid = try c.decodeIfPresent(Int.self, forKey: .maxRunningAndroid) ?? shared ?? defaults.maxRunningAndroid
+        maxRunningIOS = try c.decodeIfPresent(Int.self, forKey: .maxRunningIOS) ?? shared ?? defaults.maxRunningIOS
         idleShutdownSeconds = try c.decodeIfPresent(Int.self, forKey: .idleShutdownSeconds) ?? defaults.idleShutdownSeconds
         defaultTTLSeconds = try c.decodeIfPresent(Int.self, forKey: .defaultTTLSeconds) ?? defaults.defaultTTLSeconds
         bootTimeoutSeconds = try c.decodeIfPresent(Int.self, forKey: .bootTimeoutSeconds) ?? defaults.bootTimeoutSeconds
@@ -83,6 +92,14 @@ public struct Config: Codable, Sendable {
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? defaults.autoUpdate
         screenshotFolder = try c.decodeIfPresent(String.self, forKey: .screenshotFolder)
         pool = try c.decodeIfPresent([PoolEntry].self, forKey: .pool) ?? []
+    }
+
+    public var limits: RunningLimits {
+        get { .init(android: maxRunningAndroid, ios: maxRunningIOS) }
+        set {
+            maxRunningAndroid = newValue.android
+            maxRunningIOS = newValue.ios
+        }
     }
 
     public var resolvedSDKRoot: String {
@@ -133,6 +150,17 @@ public struct Config: Codable, Sendable {
     public static func setScreenshotFolder(_ path: String, at url: URL = Paths.config) throws {
         try editRawJSON(at: url) { object, _ in
             object[CodingKeys.screenshotFolder.stringValue] = path
+            return true
+        }
+    }
+
+    public static func setLimit(_ limit: Int, for platform: Platform, at url: URL = Paths.config) throws {
+        let key: CodingKeys = switch platform {
+        case .android: .maxRunningAndroid
+        case .ios: .maxRunningIOS
+        }
+        try editRawJSON(at: url) { object, _ in
+            object[key.stringValue] = limit
             return true
         }
     }

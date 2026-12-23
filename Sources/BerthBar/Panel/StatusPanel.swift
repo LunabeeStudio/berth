@@ -6,6 +6,7 @@ struct StatusPanel: View {
     let model: StatusModel
     @Bindable var launchAtLogin: LaunchAtLogin
     @Bindable var autoUpdate: AutoUpdateSetting
+    let limitActions: RunningLimitActions
     let launcher: EmulatorLauncher
     let wifiActions: WifiDeviceActions
     let clipboardActions: ClipboardActions
@@ -45,8 +46,11 @@ struct StatusPanel: View {
 
     @ViewBuilder
     private func content(_ snapshot: StateSnapshot) -> some View {
-        Text(snapshot.summary)
+        RunningHeader(snapshot: snapshot, actions: limitActions)
             .font(.headline)
+        if let caption = limitActions.caption {
+            Text(caption).font(.caption).foregroundStyle(.secondary)
+        }
         if let notice = snapshot.adbNotice(now: model.now) {
             Text(notice).font(.caption).foregroundStyle(.orange)
         }

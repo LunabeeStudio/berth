@@ -12,4 +12,8 @@ struct DaemonClientActions: DaemonActions {
     func release(serial: String) async throws {
         _ = try await DaemonClient.call(.release(target: serial), autoSpawn: false)
     }
+
+    func setLimit(_ limit: Int, for platform: Platform) async throws {
+        _ = try await DaemonClient.call(.setLimit(platform: platform, limit: limit), autoSpawn: false)
+    }
 }
